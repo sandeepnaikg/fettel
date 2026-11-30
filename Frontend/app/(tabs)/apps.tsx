@@ -1,19 +1,18 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react'
-import { Alert, Animated, Modal, Pressable, ScrollView, StyleSheet, Switch, Text, View, Platform } from 'react-native'
+import React, { useEffect, useMemo, useState } from 'react'
+import { Alert, Animated, Modal, Pressable, ScrollView, StyleSheet, Switch, Text, View } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
 import { Ionicons } from '@expo/vector-icons'
 import { router } from 'expo-router'
 import { LinearGradient } from 'expo-linear-gradient'
 
-import { brand, shadows } from '@/constants/brand'
+import { workspaceColors as colors, workspaceContent, workspaceGradients, workspaceHeading, workspaceShadows as shadows } from '@/constants/workspace-theme'
+import { WorkspaceBackdrop } from '@/components/workspace-appearance'
 import { getAppBrandVisual } from '@/constants/app-brand'
 import { useAppContext } from '../../context/AppContext'
 import type { AppType, PersonaType } from '../../context/AppContext'
 import { useMarketContext } from '../../context/MarketContext'
-import { HeaderNavButton } from '@/components/header-nav-button'
+import { WorkspaceHeaderActions } from '@/components/workspace-header-actions'
 import { SectionAccordion } from '@/components/section-accordion'
-import { QuickAddFab } from '@/components/quick-add-fab'
-import { useFabScroll } from '@/hooks/use-fab-scroll'
 import { EmergencyUnlockModal } from '@/components/emergency-unlock-modal'
 
 const LIMIT_STEP_MINUTES = 15
@@ -114,13 +113,12 @@ export default function WardenScreen() {
 		applyRecoveryDay
 	} = useMarketContext()
 
-	const { isFabVisible, onScroll } = useFabScroll(30)
 	const [pendingUnlockAppId, setPendingUnlockAppId] = useState<string | null>(null)
 	const [globalToggleIntent, setGlobalToggleIntent] = useState<'enable' | 'disable' | null>(null)
 	const [breatheLeft, setBreatheLeft] = useState(0)
 	const [showEmergencyModal, setShowEmergencyModal] = useState(false)
-	const scaleAnim = useRef(new Animated.Value(1)).current
-	const intentBreathScale = useRef(new Animated.Value(1)).current
+	const [scaleAnim] = useState(() => new Animated.Value(1))
+	const [intentBreathScale] = useState(() => new Animated.Value(1))
 
 	const appUsage = useMemo<UsageRow[]>(
 		() =>
@@ -309,12 +307,12 @@ export default function WardenScreen() {
 
 	return (
 		<SafeAreaView style={styles.container}>
-			<LinearGradient colors={['#b2ecd2', '#eaf9f3']} style={StyleSheet.absoluteFillObject} />
+			<WorkspaceBackdrop />
 
 			{breatheLeft > 0 && (
 				<Modal transparent animationType="fade">
 					<View style={styles.breatheOverlay}>
-						<LinearGradient colors={['#b2ecd2', '#eaf9f3']} style={StyleSheet.absoluteFillObject} />
+						<LinearGradient colors={workspaceGradients.background} style={StyleSheet.absoluteFill} />
 						<Animated.View style={[styles.breatheCircle, { transform: [{ scale: scaleAnim }] }]} />
 						<Text style={styles.breatheTitle}>{isActivatingShield ? 'Breathe to Lock In' : 'Breathe to Unlock'}</Text>
 						<Text style={styles.breatheSub}>
@@ -326,17 +324,17 @@ export default function WardenScreen() {
 
 						<View style={styles.breatheActions}>
 							<Pressable style={styles.deflectButton} onPress={handleDeflectToTask}>
-								<Ionicons name="flash" size={18} color="white" />
+								<Ionicons name="flash" size={18} color={colors.onPrimary} />
 								<Text style={styles.deflectButtonText}>
 									{firstPendingTask ? `Do ${truncate(firstPendingTask.title, 26)}` : 'Add a comeback task'}
 								</Text>
 							</Pressable>
 							<Pressable style={styles.softActionButton} onPress={handleDeflectToReview}>
-								<Ionicons name="layers-outline" size={18} color={brand.colors.ink} />
+								<Ionicons name="layers-outline" size={18} color={colors.ink} />
 								<Text style={styles.softActionButtonText}>Review study cards</Text>
 							</Pressable>
 							<Pressable style={styles.sosButton} onPress={handleQuickSOS}>
-								<Ionicons name="heart-circle-outline" size={18} color={brand.colors.primary} />
+								<Ionicons name="heart-circle-outline" size={18} color={colors.primary} />
 								<Text style={styles.sosButtonText}>SOS quick help</Text>
 							</Pressable>
 						</View>
@@ -347,7 +345,7 @@ export default function WardenScreen() {
 			{globalToggleIntent && (
 				<Modal transparent animationType="fade">
 					<View style={styles.breatheOverlay}>
-						<LinearGradient colors={['#b2ecd2', '#eaf9f3']} style={StyleSheet.absoluteFillObject} />
+						<LinearGradient colors={workspaceGradients.background} style={StyleSheet.absoluteFill} />
 						<View style={styles.intentCard}>
 							<View
 								style={[
@@ -358,7 +356,7 @@ export default function WardenScreen() {
 								<Ionicons
 									name={globalToggleIntent === 'enable' ? 'shield-checkmark-outline' : 'shield-half-outline'}
 									size={30}
-									color={brand.colors.primary}
+									color={colors.primary}
 								/>
 							</View>
 							<Text style={styles.intentEyebrow}>
@@ -423,7 +421,7 @@ export default function WardenScreen() {
 									<Ionicons
 										name={globalToggleIntent === 'enable' ? 'lock-closed-outline' : 'lock-open-outline'}
 										size={18}
-										color="white"
+										color={colors.onPrimary}
 									/>
 									<Text style={styles.deflectButtonText}>
 										{globalToggleIntent === 'enable' ? 'Turn on shield' : 'Turn off shield'}
@@ -436,7 +434,7 @@ export default function WardenScreen() {
 									<Ionicons
 										name={globalToggleIntent === 'enable' ? 'flash-outline' : 'layers-outline'}
 										size={18}
-										color={brand.colors.ink}
+										color={colors.ink}
 									/>
 									<Text style={styles.softActionButtonText}>
 										{globalToggleIntent === 'enable'
@@ -447,7 +445,7 @@ export default function WardenScreen() {
 									</Text>
 								</Pressable>
 								<Pressable style={styles.sosButton} onPress={resetFrictionModal}>
-									<Ionicons name="close-outline" size={18} color={brand.colors.primary} />
+									<Ionicons name="close-outline" size={18} color={colors.primary} />
 									<Text style={styles.sosButtonText}>
 										{globalToggleIntent === 'enable' ? 'Not now' : 'Stay locked in'}
 									</Text>
@@ -461,30 +459,29 @@ export default function WardenScreen() {
 			<ScrollView
 				contentContainerStyle={styles.scrollContent}
 				showsVerticalScrollIndicator={false}
-				onScroll={onScroll}
 				scrollEventThrottle={16}
 			>
 				<View style={styles.heroHeaderRow}>
 					<View style={styles.heroCopy}>
-						<Text style={styles.heroHeader}>Focus shield</Text>
-						<Text style={styles.heroSub}>Choose which apps and websites step aside when you enter focus mode.</Text>
+						<Text accessibilityRole="header" style={styles.heroHeader}>Apps</Text>
+						<Text style={styles.heroSub}>Choose which apps and sites your focus shield blocks.</Text>
 					</View>
-					<HeaderNavButton icon="close" fallbackHref="/(tabs)" />
+					<WorkspaceHeaderActions />
 				</View>
 
 				<View style={styles.mainCard}>
+					<LinearGradient colors={workspaceGradients.accent} style={StyleSheet.absoluteFill} pointerEvents="none" />
 					<View style={styles.cardTopLeft}>
-						<Text style={styles.cardTopTitle}>App usage tracking</Text>
+						<Text style={styles.cardTopTitle}>Focus shield</Text>
 						<Text style={styles.cardTopSub}>
-							Track your app time with smart reminders, focus debt, and short recovery friction while protection
-							stays on.
+							{nuclearMode ? 'Protection is on.' : 'Protection is off.'}
 						</Text>
 					</View>
 					<View style={styles.blockCircle}>
-						<Text style={styles.blockCircleText}>BLOCK</Text>
-						<Switch
-							trackColor={{ false: '#ccc', true: '#fff' }}
-							thumbColor={nuclearMode ? brand.colors.primary : '#fff'}
+												<Switch
+							trackColor={{ false: colors.border, true: colors.primary }}
+							thumbColor={nuclearMode ? colors.onPrimary : colors.inkSoft}
+							accessibilityLabel="Focus shield"
 							value={nuclearMode}
 							onValueChange={handleGlobalToggle}
 						/>
@@ -495,7 +492,7 @@ export default function WardenScreen() {
 							style={styles.emergencyPillBtn}
 							onPress={() => setShowEmergencyModal(true)}
 						>
-							<Ionicons name="warning-outline" size={13} color="#c0392b" />
+							<Ionicons name="warning-outline" size={13} color={colors.danger} />
 							<Text style={styles.emergencyPillText}>Emergency Unlock (60s cooldown)</Text>
 						</Pressable>
 					)}
@@ -507,6 +504,8 @@ export default function WardenScreen() {
 							return (
 								<Pressable
 									key={app.id}
+									accessibilityRole="checkbox"
+									accessibilityState={{ checked: app.locked }}
 									style={[styles.appRow, !app.locked && styles.appRowUnlocked]}
 									onPress={() => handleToggleLock(app.id, app.locked)}
 								>
@@ -514,7 +513,7 @@ export default function WardenScreen() {
 										<Ionicons
 											name={app.icon as React.ComponentProps<typeof Ionicons>['name']}
 											size={20}
-											color={visual.iconColor}
+											color={visual.progressColor}
 										/>
 									</View>
 										<View style={styles.appCol}>
@@ -522,12 +521,12 @@ export default function WardenScreen() {
 												<Text style={styles.appName}>{app.name}</Text>
 												<Text style={styles.appUsage}>{formatDuration(app.todayUsageMinutes)}</Text>
 											</View>
-										<View style={[styles.appBarTrack, { backgroundColor: visual.progressTrack }]}>
+										<View style={styles.appBarTrack}>
 											<View
 												style={[
 													styles.appBarFill,
 													{
-														width: progressPercent > 0 ? `${progressPercent}%` : ds(12),
+														width: `${progressPercent}%`,
 														backgroundColor: visual.progressColor
 													}
 												]}
@@ -541,18 +540,18 @@ export default function WardenScreen() {
 
 					<View style={styles.summaryChipsContainer}>
 						<View style={styles.summaryChip}>
-							<Ionicons name="shield-checkmark-outline" size={14} color={brand.colors.primary} />
-							<Text style={styles.summaryChipText} numberOfLines={1}>
+							<Ionicons name="shield-checkmark-outline" size={14} color={colors.primary} />
+							<Text style={styles.summaryChipText}>
 								{appUsage.filter((app) => app.locked).length} apps selected
 							</Text>
 						</View>
 						<View style={styles.summaryChip}>
-							<Ionicons name="globe-outline" size={14} color={brand.colors.primary} />
-							<Text style={styles.summaryChipText} numberOfLines={1}>{blockedWebsiteCount} sites blocked</Text>
+							<Ionicons name="globe-outline" size={14} color={colors.primary} />
+							<Text style={styles.summaryChipText}>{blockedWebsiteCount} sites blocked</Text>
 						</View>
 						<View style={styles.summaryChip}>
-							<Ionicons name="time-outline" size={14} color={brand.colors.primary} />
-							<Text style={styles.summaryChipText} numberOfLines={1}>{formatDuration(totalUsageMinutes)} used today</Text>
+							<Ionicons name="time-outline" size={14} color={colors.primary} />
+							<Text style={styles.summaryChipText}>{formatDuration(totalUsageMinutes)} used today</Text>
 						</View>
 					</View>
 
@@ -605,7 +604,7 @@ export default function WardenScreen() {
 					{totalFocusDebtMinutes > 0 && (
 						<View style={styles.debtBanner}>
 							<View style={styles.debtBannerLeft}>
-								<Ionicons name="warning-outline" size={18} color={brand.colors.primary} />
+								<Ionicons name="warning-outline" size={18} color={colors.primary} />
 								<View style={styles.debtBannerCopy}>
 									<Text style={styles.debtBannerTitle}>Focus debt: {formatDuration(totalFocusDebtMinutes)}</Text>
 									<Text style={styles.debtBannerText}>
@@ -674,7 +673,7 @@ export default function WardenScreen() {
 												<Ionicons
 													name={app.icon as React.ComponentProps<typeof Ionicons>['name']}
 													size={16}
-													color={visual.iconColor}
+													color={visual.progressColor}
 												/>
 											</View>
 											<View style={styles.limitCopy}>
@@ -692,7 +691,7 @@ export default function WardenScreen() {
 											style={styles.limitActionButton}
 											onPress={() => handleLimitAdjust(app.id, app.dailyLimitMinutes - LIMIT_STEP_MINUTES)}
 										>
-											<Ionicons name="remove" size={16} color={brand.colors.inkSoft} />
+											<Ionicons name="remove" size={16} color={colors.inkSoft} />
 											<Text style={styles.limitActionText}>15m</Text>
 										</Pressable>
 										<Text style={styles.limitValue}>{formatDuration(app.dailyLimitMinutes)} / day</Text>
@@ -700,7 +699,7 @@ export default function WardenScreen() {
 											style={styles.limitActionButton}
 											onPress={() => handleLimitAdjust(app.id, app.dailyLimitMinutes + LIMIT_STEP_MINUTES)}
 										>
-											<Ionicons name="add" size={16} color={brand.colors.inkSoft} />
+											<Ionicons name="add" size={16} color={colors.inkSoft} />
 											<Text style={styles.limitActionText}>15m</Text>
 										</Pressable>
 									</View>
@@ -729,7 +728,7 @@ export default function WardenScreen() {
 											<Ionicons
 												name={app.icon as React.ComponentProps<typeof Ionicons>['name']}
 												size={16}
-												color={visual.iconColor}
+												color={visual.progressColor}
 											/>
 											<Text style={styles.reminderTagText}>{app.name}</Text>
 										</View>
@@ -753,11 +752,11 @@ export default function WardenScreen() {
 											style={styles.reminderSecondary}
 											onPress={() => logAppUsage(app.id, REMINDER_LOG_STEP_MINUTES)}
 										>
-											<Ionicons name="time-outline" size={18} color={brand.colors.ink} />
+											<Ionicons name="time-outline" size={18} color={colors.ink} />
 											<Text style={styles.reminderSecondaryText} numberOfLines={1}>Log +10m</Text>
 										</Pressable>
 										<Pressable style={styles.reminderPrimary} onPress={handleReminderPrimary}>
-											<Ionicons name="flash" size={18} color={brand.colors.ink} />
+											<Ionicons name="flash" size={18} color={colors.ink} />
 											<Text style={styles.reminderPrimaryText} numberOfLines={1}>{reminderPrimaryLabel}</Text>
 										</Pressable>
 									</View>
@@ -783,7 +782,7 @@ export default function WardenScreen() {
 								<Text style={styles.recoveryValue}>{formatDuration(totalFocusDebtMinutes)}</Text>
 							</View>
 							<View style={styles.recoveryBadge}>
-								<Ionicons name="shield-checkmark-outline" size={16} color={brand.colors.primary} />
+								<Ionicons name="shield-checkmark-outline" size={16} color={colors.primary} />
 								<Text style={styles.recoveryBadgeText}>{streakFreezeCredits} recovery credits</Text>
 							</View>
 						</View>
@@ -793,11 +792,11 @@ export default function WardenScreen() {
 						</Text>
 						<View style={styles.recoveryActions}>
 							<Pressable style={styles.recoveryPrimary} onPress={handleDeflectToTask}>
-								<Ionicons name="timer-outline" size={18} color={brand.colors.ink} />
+								<Ionicons name="timer-outline" size={18} color={colors.ink} />
 								<Text style={styles.recoveryPrimaryText} numberOfLines={1}>Start paydown session</Text>
 							</Pressable>
 							<Pressable style={styles.recoverySecondaryAction} onPress={handleUseRecovery}>
-								<Ionicons name="refresh-circle-outline" size={18} color={brand.colors.ink} />
+								<Ionicons name="refresh-circle-outline" size={18} color={colors.ink} />
 								<Text style={styles.recoverySecondaryActionText} numberOfLines={1}>Use Recovery Day</Text>
 							</Pressable>
 						</View>
@@ -821,8 +820,8 @@ export default function WardenScreen() {
 									<Text style={styles.websiteDomain}>{rule.domain}</Text>
 								</View>
 								<Switch
-									trackColor={{ false: '#d7e6df', true: brand.colors.primary }}
-									thumbColor="#fff"
+									trackColor={{ false: colors.border, true: colors.primary }}
+									thumbColor={colors.ink}
 									value={rule.blocked}
 									onValueChange={() => toggleWebsiteRule(rule.id)}
 								/>
@@ -850,7 +849,7 @@ export default function WardenScreen() {
 											<Ionicons
 												name={app.icon as React.ComponentProps<typeof Ionicons>['name']}
 												size={20}
-												color={visual.iconColor}
+												color={visual.progressColor}
 											/>
 										</View>
 										<View style={styles.toggleTextWrap}>
@@ -861,8 +860,8 @@ export default function WardenScreen() {
 										</View>
 									</View>
 									<Switch
-										trackColor={{ false: '#d7e6df', true: brand.colors.primary }}
-										thumbColor="#fff"
+										trackColor={{ false: colors.border, true: colors.primary }}
+										thumbColor={colors.ink}
 										value={app.locked}
 										onValueChange={() => handleToggleLock(app.id, app.locked)}
 									/>
@@ -872,10 +871,7 @@ export default function WardenScreen() {
 					</View>
 				</SectionAccordion>
 			</ScrollView>
-			<QuickAddFab
-				bottomOffset={Platform.OS === 'android' ? 84 : 94}
-				visible={isFabVisible}
-			/>
+
 			<EmergencyUnlockModal
 				visible={showEmergencyModal}
 				recoveryCredits={streakFreezeCredits}
@@ -889,8 +885,10 @@ export default function WardenScreen() {
 }
 
 const styles = StyleSheet.create({
-	container: { flex: 1, backgroundColor: '#e8f7f0' },
-	scrollContent: { paddingHorizontal: ds(18), paddingTop: ds(10), paddingBottom: ds(112) },
+	container: { flex: 1, backgroundColor: colors.canvas },
+	scrollContent: {
+		...workspaceContent
+	},
 	heroHeaderRow: {
 		flexDirection: 'row',
 		alignItems: 'flex-start',
@@ -898,54 +896,36 @@ const styles = StyleSheet.create({
 		gap: ds(12)
 	},
 	heroCopy: { flex: 1 },
-	heroHeader: {
-		fontSize: ds(24),
-		fontWeight: '900',
-		color: '#111',
-		letterSpacing: -0.4 * UI_SCALE,
-		marginBottom: ds(6)
-	},
-	heroSub: { fontSize: ds(15), color: '#58736c', lineHeight: ds(21), marginBottom: ds(16) },
+	heroHeader: { ...workspaceHeading, marginBottom: 4 },
+	heroSub: { fontSize: ds(15), color: colors.inkSoft, lineHeight: ds(21), marginBottom: ds(16) },
 
 	mainCard: {
-		backgroundColor: '#fff',
+		backgroundColor: colors.surface,
 		borderRadius: ds(28),
 		padding: ds(20),
 		position: 'relative',
 		overflow: 'hidden',
+		borderWidth: 1,
+		borderColor: colors.border,
 		marginBottom: ds(18),
 		...shadows.soft
 	},
 	cardTopLeft: { width: '66%', marginBottom: ds(18) },
-	cardTopTitle: { fontSize: ds(18), fontWeight: '900', color: '#111', marginBottom: ds(4) },
-	cardTopSub: { fontSize: ds(14), color: '#5d7670', lineHeight: ds(20) },
+	cardTopTitle: { fontSize: ds(18), fontWeight: '900', color: colors.ink, marginBottom: ds(4) },
+	cardTopSub: { fontSize: ds(14), color: colors.inkSoft, lineHeight: ds(20) },
 	blockCircle: {
 		position: 'absolute',
-		top: ds(-28),
-		right: ds(-42),
-		width: ds(156),
-		height: ds(156),
-		borderRadius: ds(78),
-		backgroundColor: '#d7ece5',
-		justifyContent: 'center',
-		alignItems: 'flex-start',
-		paddingLeft: ds(30),
-		paddingTop: ds(18)
-	},
-	blockCircleText: {
-		fontSize: ds(12),
-		fontWeight: '900',
-		color: '#5d7670',
-		letterSpacing: 1.5 * UI_SCALE,
-		marginBottom: ds(12),
-		marginLeft: ds(6)
+		top: ds(19),
+		right: ds(20),
+		alignItems: 'center',
+		justifyContent: 'center'
 	},
 	emergencyPillBtn: {
 		alignSelf: 'flex-start',
 		flexDirection: 'row',
 		alignItems: 'center',
 		gap: ds(6),
-		backgroundColor: '#fff1f0',
+		backgroundColor: colors.dangerSurface,
 		borderWidth: 1,
 		borderColor: 'rgba(231, 76, 60, 0.35)',
 		paddingVertical: ds(6),
@@ -956,11 +936,19 @@ const styles = StyleSheet.create({
 	emergencyPillText: {
 		fontSize: ds(12),
 		fontWeight: '700',
-		color: '#c0392b'
+		color: colors.danger
 	},
 	appList: { marginBottom: ds(14), gap: ds(10) },
-	appRow: { flexDirection: 'row', alignItems: 'center' },
-	appRowUnlocked: { opacity: 0.58 },
+	appRow: {
+		flexDirection: 'row',
+		alignItems: 'center',
+		borderWidth: 1,
+		borderColor: colors.primarySoft,
+		borderRadius: ds(14),
+		backgroundColor: colors.surface,
+		padding: ds(8)
+	},
+	appRowUnlocked: { borderColor: colors.border },
 	appIconWrap: {
 		width: ds(42),
 		height: ds(42),
@@ -968,9 +956,9 @@ const styles = StyleSheet.create({
 		alignItems: 'center',
 		justifyContent: 'center',
 		marginRight: ds(10),
-		backgroundColor: '#fff',
+		backgroundColor: colors.surface,
 		borderWidth: 1,
-		borderColor: '#dce9e3',
+		borderColor: colors.border,
 		overflow: 'hidden'
 	},
 	appCol: { flex: 1 },
@@ -980,39 +968,38 @@ const styles = StyleSheet.create({
 		alignItems: 'center',
 		marginBottom: ds(4)
 	},
-	appName: { fontSize: ds(15), fontWeight: '800', color: '#111' },
-	appUsage: { fontSize: ds(13), fontWeight: '800', color: '#5c736b' },
+	appName: { fontSize: ds(15), fontWeight: '800', color: colors.ink },
+	appUsage: { fontSize: ds(13), fontWeight: '800', color: colors.inkSoft },
 	appBarTrack: {
+		backgroundColor: colors.border,
 		height: ds(10),
 		borderRadius: ds(6),
 		width: '100%',
 		justifyContent: 'center',
 		paddingHorizontal: ds(3)
 	},
-	appBarFill: { height: ds(6), borderRadius: ds(8), minWidth: ds(8) },
+	appBarFill: { height: ds(6), borderRadius: ds(8) },
 	summaryChipsContainer: {
 		flexDirection: 'row',
 		gap: ds(6),
 		marginBottom: ds(16),
-		flexWrap: 'nowrap'
+		flexWrap: 'wrap'
 	},
 	summaryChip: {
-		flex: 1,
-		minWidth: 0,
 		flexDirection: 'row',
 		alignItems: 'center',
 		justifyContent: 'center',
 		gap: ds(5),
-		backgroundColor: '#e5f5ee',
+		backgroundColor: colors.surfaceSoft,
 		paddingHorizontal: ds(8),
 		paddingVertical: ds(8),
 		borderRadius: ds(16)
 	},
-	summaryChipText: { flexShrink: 1, fontSize: ds(10.5), fontWeight: '800', color: '#111' },
+	summaryChipText: { flexShrink: 1, fontSize: ds(10.5), fontWeight: '800', color: colors.ink },
 	frictionEyebrow: {
 		fontSize: ds(12),
 		fontWeight: '800',
-		color: '#627973',
+		color: colors.inkSoft,
 		letterSpacing: 1.2 * UI_SCALE,
 		marginBottom: ds(10)
 	},
@@ -1023,18 +1010,18 @@ const styles = StyleSheet.create({
 		justifyContent: 'center',
 		paddingVertical: ds(14),
 		borderRadius: ds(18),
-		backgroundColor: '#e2f2ec'
+		backgroundColor: colors.surfaceSoft
 	},
-	frictionTabActive: { backgroundColor: brand.colors.primary },
-	frictionTabText: { fontSize: ds(14), fontWeight: '800', color: '#627973' },
-	frictionTabTextActive: { color: '#111', fontWeight: '900' },
-	frictionSub: { fontSize: ds(13), color: '#5c736b', lineHeight: ds(18) },
+	frictionTabActive: { backgroundColor: colors.primary },
+	frictionTabText: { fontSize: ds(14), fontWeight: '800', color: colors.inkSoft },
+	frictionTabTextActive: { color: colors.onPrimary, fontWeight: '900' },
+	frictionSub: { fontSize: ds(13), color: colors.inkSoft, lineHeight: ds(18) },
 	debtBanner: {
 		marginTop: ds(12),
 		borderRadius: ds(20),
-		backgroundColor: '#f1fbf7',
+		backgroundColor: colors.surfaceSoft,
 		borderWidth: 1,
-		borderColor: '#d6e9e2',
+		borderColor: colors.border,
 		padding: ds(12),
 		flexDirection: 'row',
 		alignItems: 'center',
@@ -1043,17 +1030,17 @@ const styles = StyleSheet.create({
 	},
 	debtBannerLeft: { flexDirection: 'row', alignItems: 'center', gap: ds(10), flex: 1 },
 	debtBannerCopy: { flex: 1 },
-	debtBannerTitle: { color: '#111', fontSize: ds(14), fontWeight: '900', marginBottom: ds(2) },
-	debtBannerText: { color: '#5c736b', fontSize: ds(11), lineHeight: ds(16) },
+	debtBannerTitle: { color: colors.ink, fontSize: ds(14), fontWeight: '900', marginBottom: ds(2) },
+	debtBannerText: { color: colors.inkSoft, fontSize: ds(11), lineHeight: ds(16) },
 	debtBannerButton: {
 		borderRadius: ds(14),
-		backgroundColor: brand.colors.primarySoft,
+		backgroundColor: colors.primarySoft,
 		borderWidth: 1,
-		borderColor: '#d6e9e2',
+		borderColor: colors.border,
 		paddingHorizontal: ds(10),
 		paddingVertical: ds(8)
 	},
-	debtBannerButtonText: { color: '#111', fontSize: ds(11), fontWeight: '900' },
+	debtBannerButtonText: { color: colors.ink, fontSize: ds(11), fontWeight: '900' },
 
 	sectionBlock: { marginBottom: ds(14) },
 	sectionAccordionHeader: { marginBottom: ds(8) },
@@ -1061,42 +1048,42 @@ const styles = StyleSheet.create({
 	sectionTitle: {
 		fontSize: ds(18),
 		fontWeight: '800',
-		color: '#111',
+		color: colors.ink,
 		marginBottom: ds(2),
 		letterSpacing: -0.2 * UI_SCALE
 	},
-	sectionSub: { fontSize: ds(13), color: '#58736c', lineHeight: ds(18) },
+	sectionSub: { fontSize: ds(13), color: colors.inkSoft, lineHeight: ds(18) },
 
 	profileRow: { paddingBottom: ds(6), gap: ds(10), marginBottom: ds(14) },
 	profileCard: {
 		width: ds(194),
 		borderRadius: ds(22),
 		borderWidth: 1,
-		borderColor: '#d6e9e2',
-		backgroundColor: '#fff',
+		borderColor: colors.border,
+		backgroundColor: colors.surface,
 		padding: ds(14),
 		...shadows.soft
 	},
-	profileCardActive: { backgroundColor: '#def6eb', borderColor: 'transparent' },
-	profileName: { color: '#111', fontSize: ds(16), fontWeight: '900', marginBottom: ds(4) },
-	profileNameActive: { color: '#111' },
-	profileDescription: { color: '#5c736b', fontSize: ds(12), lineHeight: ds(17), marginBottom: ds(10) },
-	profileDescriptionActive: { color: '#365b51' },
-	profileMeta: { color: brand.colors.primary, fontSize: ds(11), fontWeight: '800' },
-	profileMetaActive: { color: '#111' },
+	profileCardActive: { backgroundColor: colors.surfaceSoft, borderColor: 'transparent' },
+	profileName: { color: colors.ink, fontSize: ds(16), fontWeight: '900', marginBottom: ds(4) },
+	profileNameActive: { color: colors.ink },
+	profileDescription: { color: colors.inkSoft, fontSize: ds(12), lineHeight: ds(17), marginBottom: ds(10) },
+	profileDescriptionActive: { color: colors.inkSoft },
+	profileMeta: { color: colors.primary, fontSize: ds(11), fontWeight: '800' },
+	profileMetaActive: { color: colors.ink },
 
 	limitsCard: {
 		borderRadius: ds(28),
 		borderWidth: 1,
-		borderColor: '#d6e9e2',
-		backgroundColor: '#fff',
+		borderColor: colors.border,
+		backgroundColor: colors.surface,
 		padding: ds(14),
 		marginBottom: ds(16),
 		...shadows.soft
 	},
 	limitRow: {
 		borderBottomWidth: 1,
-		borderBottomColor: 'rgba(34,44,66,0.08)',
+		borderBottomColor: colors.border,
 		paddingBottom: ds(12),
 		marginBottom: ds(12)
 	},
@@ -1116,14 +1103,14 @@ const styles = StyleSheet.create({
 		borderRadius: 999,
 		alignItems: 'center',
 		justifyContent: 'center',
-		backgroundColor: '#fff',
+		backgroundColor: colors.surface,
 		borderWidth: 1,
-		borderColor: '#dce9e3',
+		borderColor: colors.border,
 		overflow: 'hidden'
 	},
-	limitName: { color: '#111', fontSize: ds(16), fontWeight: '900' },
-	limitRemaining: { color: '#56736a', fontSize: ds(11), fontWeight: '800', marginTop: ds(1) },
-	limitRemainingAlert: { color: '#B94A6A' },
+	limitName: { color: colors.ink, fontSize: ds(16), fontWeight: '900' },
+	limitRemaining: { color: colors.inkSoft, fontSize: ds(11), fontWeight: '800', marginTop: ds(1) },
+	limitRemainingAlert: { color: colors.danger },
 	limitActionsRow: { flexDirection: 'row', alignItems: 'center', gap: ds(8) },
 	limitActionButton: {
 		flex: 0.32,
@@ -1133,19 +1120,19 @@ const styles = StyleSheet.create({
 		justifyContent: 'center',
 		gap: ds(4),
 		borderRadius: ds(16),
-		backgroundColor: '#d7ece5',
+		backgroundColor: colors.border,
 		paddingVertical: ds(10),
 		paddingHorizontal: ds(10)
 	},
-	limitActionText: { color: '#5c766f', fontSize: ds(12), fontWeight: '900' },
-	limitValue: { flex: 1, color: '#111', fontSize: ds(15), fontWeight: '900', textAlign: 'center' },
+	limitActionText: { color: colors.inkSoft, fontSize: ds(12), fontWeight: '900' },
+	limitValue: { flex: 1, color: colors.ink, fontSize: ds(15), fontWeight: '900', textAlign: 'center' },
 
 	remindersWrap: { marginBottom: ds(14), gap: ds(10) },
 	reminderCard: {
 		borderRadius: ds(24),
 		borderWidth: 1,
-		borderColor: '#d6e9e2',
-		backgroundColor: '#fff',
+		borderColor: colors.border,
+		backgroundColor: colors.surface,
 		padding: ds(14),
 		...shadows.soft
 	},
@@ -1164,24 +1151,24 @@ const styles = StyleSheet.create({
 		paddingHorizontal: ds(12),
 		paddingVertical: ds(7)
 	},
-	reminderTagText: { color: '#111', fontSize: ds(14), fontWeight: '900' },
-	reminderUsage: { color: '#5d766f', fontSize: ds(16), fontWeight: '900' },
+	reminderTagText: { color: colors.ink, fontSize: ds(14), fontWeight: '900' },
+	reminderUsage: { color: colors.inkSoft, fontSize: ds(16), fontWeight: '900' },
 	reminderMetaRow: { flexDirection: 'row', flexWrap: 'wrap', gap: ds(8), marginBottom: ds(8) },
 	personaBadge: {
 		borderRadius: 999,
-		backgroundColor: '#edf6f2',
+		backgroundColor: colors.surfaceSoft,
 		paddingHorizontal: ds(10),
 		paddingVertical: ds(6)
 	},
-	personaBadgeText: { color: '#365b51', fontSize: ds(12), fontWeight: '900' },
+	personaBadgeText: { color: colors.inkSoft, fontSize: ds(12), fontWeight: '900' },
 	debtPill: {
 		borderRadius: 999,
-		backgroundColor: 'rgba(45,190,142,0.12)',
+		backgroundColor: colors.primarySoft,
 		paddingHorizontal: ds(10),
 		paddingVertical: ds(6)
 	},
-	debtPillText: { color: brand.colors.primary, fontSize: ds(12), fontWeight: '900' },
-	reminderBody: { color: '#5a736b', fontSize: ds(13), lineHeight: ds(19), marginBottom: ds(10) },
+	debtPillText: { color: colors.primary, fontSize: ds(12), fontWeight: '900' },
+	reminderBody: { color: colors.inkSoft, fontSize: ds(13), lineHeight: ds(19), marginBottom: ds(10) },
 	reminderActions: { flexDirection: 'row', gap: ds(8) },
 	reminderSecondary: {
 		flex: 1,
@@ -1192,9 +1179,9 @@ const styles = StyleSheet.create({
 		borderRadius: ds(16),
 		paddingVertical: ds(12),
 		paddingHorizontal: ds(10),
-		backgroundColor: '#d7ece5'
+		backgroundColor: colors.border
 	},
-	reminderSecondaryText: { flexShrink: 1, color: '#111', fontSize: ds(13), fontWeight: '900' },
+	reminderSecondaryText: { flexShrink: 1, color: colors.ink, fontSize: ds(13), fontWeight: '900' },
 	reminderPrimary: {
 		flex: 1,
 		flexDirection: 'row',
@@ -1204,15 +1191,15 @@ const styles = StyleSheet.create({
 		borderRadius: ds(16),
 		paddingVertical: ds(12),
 		paddingHorizontal: ds(10),
-		backgroundColor: '#6ecfb0'
+		backgroundColor: colors.primary
 	},
-	reminderPrimaryText: { flexShrink: 1, color: '#111', fontSize: ds(13), fontWeight: '900' },
+	reminderPrimaryText: { flexShrink: 1, color: colors.ink, fontSize: ds(13), fontWeight: '900' },
 
 	recoveryCard: {
 		borderRadius: ds(24),
 		borderWidth: 1,
-		borderColor: '#d6e9e2',
-		backgroundColor: '#fff',
+		borderColor: colors.border,
+		backgroundColor: colors.surface,
 		padding: ds(14),
 		marginBottom: ds(16),
 		...shadows.soft
@@ -1225,32 +1212,32 @@ const styles = StyleSheet.create({
 		marginBottom: ds(8)
 	},
 	recoveryLabel: {
-		color: '#5c736b',
+		color: colors.inkSoft,
 		fontSize: ds(12),
 		fontWeight: '800',
 		textTransform: 'uppercase',
 		letterSpacing: 1 * UI_SCALE
 	},
-	recoveryValue: { color: '#111', fontSize: ds(26), fontWeight: '900' },
+	recoveryValue: { color: colors.ink, fontSize: ds(26), fontWeight: '900' },
 	recoveryBadge: {
 		flexDirection: 'row',
 		alignItems: 'center',
 		gap: ds(6),
 		borderRadius: 999,
-		backgroundColor: '#eaf8f1',
+		backgroundColor: colors.surfaceSoft,
 		paddingHorizontal: ds(10),
 		paddingVertical: ds(7)
 	},
-	recoveryBadgeText: { color: '#111', fontSize: ds(11), fontWeight: '900' },
-	recoveryBody: { color: '#5a736b', fontSize: ds(13), lineHeight: ds(18), marginBottom: ds(12) },
+	recoveryBadgeText: { color: colors.ink, fontSize: ds(11), fontWeight: '900' },
+	recoveryBody: { color: colors.inkSoft, fontSize: ds(13), lineHeight: ds(18), marginBottom: ds(12) },
 	recoveryActions: { flexDirection: 'row', gap: ds(8), flexWrap: 'wrap' },
 	recoveryPrimary: {
 		flex: 1,
 		minWidth: ds(150),
 		borderRadius: ds(16),
-		backgroundColor: brand.colors.primarySoft,
+		backgroundColor: colors.primarySoft,
 		borderWidth: 1,
-		borderColor: '#d6e9e2',
+		borderColor: colors.border,
 		paddingVertical: ds(12),
 		paddingHorizontal: ds(12),
 		flexDirection: 'row',
@@ -1258,14 +1245,14 @@ const styles = StyleSheet.create({
 		justifyContent: 'center',
 		gap: ds(8)
 	},
-	recoveryPrimaryText: { flexShrink: 1, color: '#111', fontSize: ds(13), fontWeight: '900' },
+	recoveryPrimaryText: { flexShrink: 1, color: colors.ink, fontSize: ds(13), fontWeight: '900' },
 	recoverySecondaryAction: {
 		flex: 1,
 		minWidth: ds(150),
 		borderRadius: ds(16),
-		backgroundColor: '#fff',
+		backgroundColor: colors.surface,
 		borderWidth: 1,
-		borderColor: '#d6e9e2',
+		borderColor: colors.border,
 		paddingVertical: ds(12),
 		paddingHorizontal: ds(12),
 		flexDirection: 'row',
@@ -1273,7 +1260,7 @@ const styles = StyleSheet.create({
 		justifyContent: 'center',
 		gap: ds(8)
 	},
-	recoverySecondaryActionText: { flexShrink: 1, color: '#111', fontSize: ds(13), fontWeight: '900' },
+	recoverySecondaryActionText: { flexShrink: 1, color: colors.ink, fontSize: ds(13), fontWeight: '900' },
 
 	websiteWrap: { gap: ds(8), marginBottom: ds(16) },
 	websiteCard: {
@@ -1283,15 +1270,15 @@ const styles = StyleSheet.create({
 		gap: ds(12),
 		borderRadius: ds(18),
 		borderWidth: 1,
-		borderColor: '#d6e9e2',
-		backgroundColor: '#fff',
+		borderColor: colors.border,
+		backgroundColor: colors.surface,
 		padding: ds(12),
 		...shadows.soft
 	},
 	websiteCardMuted: { opacity: 0.75 },
 	websiteCopy: { flex: 1 },
-	websiteTitle: { color: '#111', fontSize: ds(15), fontWeight: '900', marginBottom: ds(2) },
-	websiteDomain: { color: '#5a736b', fontSize: ds(12), lineHeight: ds(16) },
+	websiteTitle: { color: colors.ink, fontSize: ds(15), fontWeight: '900', marginBottom: ds(2) },
+	websiteDomain: { color: colors.inkSoft, fontSize: ds(12), lineHeight: ds(16) },
 
 	togglesWrap: { marginBottom: ds(16), gap: ds(8) },
 	toggleCard: {
@@ -1301,8 +1288,8 @@ const styles = StyleSheet.create({
 		gap: ds(12),
 		borderRadius: ds(20),
 		borderWidth: 1,
-		borderColor: '#d6e9e2',
-		backgroundColor: '#fff',
+		borderColor: colors.border,
+		backgroundColor: colors.surface,
 		padding: ds(12),
 		...shadows.soft
 	},
@@ -1314,14 +1301,14 @@ const styles = StyleSheet.create({
 		borderRadius: 999,
 		alignItems: 'center',
 		justifyContent: 'center',
-		backgroundColor: '#fff',
+		backgroundColor: colors.surface,
 		borderWidth: 1,
-		borderColor: '#dce9e3',
+		borderColor: colors.border,
 		overflow: 'hidden'
 	},
 	toggleTextWrap: { flex: 1 },
-	toggleTitle: { color: '#111', fontSize: ds(16), fontWeight: '900', marginBottom: ds(1) },
-	toggleBody: { color: '#5a736b', fontSize: ds(13), lineHeight: ds(17) },
+	toggleTitle: { color: colors.ink, fontSize: ds(16), fontWeight: '900', marginBottom: ds(1) },
+	toggleBody: { color: colors.inkSoft, fontSize: ds(13), lineHeight: ds(17) },
 
 	breatheOverlay: { flex: 1, justifyContent: 'center', alignItems: 'center' },
 	intentCard: {
@@ -1336,30 +1323,30 @@ const styles = StyleSheet.create({
 		borderRadius: 999,
 		alignItems: 'center',
 		justifyContent: 'center',
-		backgroundColor: 'rgba(255,255,255,0.72)',
+		backgroundColor: colors.surface,
 		borderWidth: 1,
-		borderColor: '#d7ece5',
+		borderColor: colors.border,
 		marginBottom: ds(14)
 	},
 	intentIconWrapWarning: {
-		backgroundColor: 'rgba(255,255,255,0.82)'
+		backgroundColor: colors.surface
 	},
 	intentEyebrow: {
-		color: '#5c736b',
+		color: colors.inkSoft,
 		fontSize: ds(12),
 		fontWeight: '900',
 		letterSpacing: 1.2 * UI_SCALE,
 		marginBottom: ds(8)
 	},
 	intentTitle: {
-		color: '#111',
+		color: colors.ink,
 		fontSize: ds(30),
 		fontWeight: '900',
 		textAlign: 'center',
 		marginBottom: ds(10)
 	},
 	intentBody: {
-		color: '#58736c',
+		color: colors.inkSoft,
 		fontSize: ds(16),
 		textAlign: 'center',
 		lineHeight: ds(24),
@@ -1374,30 +1361,30 @@ const styles = StyleSheet.create({
 		paddingVertical: ds(14),
 		paddingHorizontal: ds(14),
 		borderRadius: ds(22),
-		backgroundColor: 'rgba(255,255,255,0.72)',
+		backgroundColor: colors.surface,
 		borderWidth: 1,
-		borderColor: '#d7ece5',
+		borderColor: colors.border,
 		marginBottom: ds(18)
 	},
 	intentBreathOrb: {
 		width: ds(56),
 		height: ds(56),
 		borderRadius: 999,
-		backgroundColor: 'rgba(45,190,142,0.18)',
+		backgroundColor: colors.primarySoft,
 		borderWidth: 1,
-		borderColor: 'rgba(45,190,142,0.24)'
+		borderColor: colors.border
 	},
 	intentBreathCopy: {
 		flex: 1
 	},
 	intentBreathTitle: {
-		color: '#111',
+		color: colors.ink,
 		fontSize: ds(13.5),
 		fontWeight: '900',
 		marginBottom: ds(4)
 	},
 	intentBreathSub: {
-		color: '#58736c',
+		color: colors.inkSoft,
 		fontSize: ds(12),
 		lineHeight: ds(17)
 	},
@@ -1410,22 +1397,22 @@ const styles = StyleSheet.create({
 	intentMetric: {
 		flex: 1,
 		borderRadius: ds(18),
-		backgroundColor: 'rgba(255,255,255,0.78)',
+		backgroundColor: colors.surface,
 		borderWidth: 1,
-		borderColor: '#d7ece5',
+		borderColor: colors.border,
 		paddingVertical: ds(12),
 		paddingHorizontal: ds(8),
 		alignItems: 'center'
 	},
 	intentMetricValue: {
-		color: '#111',
+		color: colors.ink,
 		fontSize: ds(15),
 		fontWeight: '900',
 		marginBottom: ds(3),
 		textAlign: 'center'
 	},
 	intentMetricLabel: {
-		color: '#58736c',
+		color: colors.inkSoft,
 		fontSize: ds(10.5),
 		fontWeight: '800',
 		textAlign: 'center'
@@ -1434,12 +1421,12 @@ const styles = StyleSheet.create({
 		width: ds(180),
 		height: ds(180),
 		borderRadius: ds(90),
-		backgroundColor: 'rgba(45,190,142,0.15)',
+		backgroundColor: colors.primarySoft,
 		position: 'absolute'
 	},
-	breatheTitle: { color: '#111', fontSize: ds(32), fontWeight: '900', marginBottom: ds(10), zIndex: 10 },
+	breatheTitle: { color: colors.ink, fontSize: ds(32), fontWeight: '900', marginBottom: ds(10), zIndex: 10 },
 	breatheSub: {
-		color: '#58736c',
+		color: colors.inkSoft,
 		fontSize: ds(16),
 		textAlign: 'center',
 		paddingHorizontal: ds(34),
@@ -1448,7 +1435,7 @@ const styles = StyleSheet.create({
 		zIndex: 10
 	},
 	breatheCount: {
-		color: brand.colors.primary,
+		color: colors.primary,
 		fontSize: ds(64),
 		fontWeight: '900',
 		marginTop: ds(10),
@@ -1464,10 +1451,10 @@ const styles = StyleSheet.create({
 		gap: ds(10),
 		paddingVertical: ds(18),
 		borderRadius: ds(18),
-		backgroundColor: brand.colors.primary,
+		backgroundColor: colors.primary,
 		...shadows.soft
 	},
-	deflectButtonText: { color: 'white', fontSize: ds(16), fontWeight: '800' },
+	deflectButtonText: { color: colors.onPrimary, fontSize: ds(16), fontWeight: '800' },
 	softActionButton: {
 		width: '100%',
 		flexDirection: 'row',
@@ -1476,11 +1463,11 @@ const styles = StyleSheet.create({
 		gap: ds(10),
 		paddingVertical: ds(16),
 		borderRadius: ds(18),
-		backgroundColor: '#fff',
+		backgroundColor: colors.surface,
 		borderWidth: 1,
-		borderColor: '#d7ece5'
+		borderColor: colors.border
 	},
-	softActionButtonText: { color: '#111', fontSize: ds(15), fontWeight: '800' },
+	softActionButtonText: { color: colors.ink, fontSize: ds(15), fontWeight: '800' },
 	sosButton: {
 		width: '100%',
 		flexDirection: 'row',
@@ -1489,9 +1476,9 @@ const styles = StyleSheet.create({
 		gap: ds(8),
 		paddingVertical: ds(16),
 		borderRadius: ds(18),
-		backgroundColor: '#fff',
+		backgroundColor: colors.surface,
 		borderWidth: 1,
-		borderColor: '#d7ece5'
+		borderColor: colors.border
 	},
-	sosButtonText: { color: brand.colors.primary, fontSize: ds(14), fontWeight: '900' }
+	sosButtonText: { color: colors.primary, fontSize: ds(14), fontWeight: '900' }
 })

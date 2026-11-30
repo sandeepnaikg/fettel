@@ -1,4 +1,4 @@
-import React, { createContext, useCallback, useContext, useEffect, useRef, useState, ReactNode } from 'react'
+import React, { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode, type SetStateAction } from 'react'
 import {
 	STORAGE_KEY_APPS,
 	STORAGE_KEY_PERSONA,
@@ -20,6 +20,11 @@ import {
 	setItemAsync,
 	deleteItemAsync
 } from '@/constants/storage'
+import { studyDateKey } from '@/lib/study-dates'
+import { addedUsageDebt, capFocusDebt, countRevisionStreak, focusDebtBalance, MAX_FOCUS_DEBT, repayFocusDebt } from '@/lib/revision-progress'
+import { clearTaraSession, readTaraSession } from '@/lib/tara-api'
+import { deleteTaraHistory } from '@/lib/tara-history'
+import type { ExamBoard } from '@/constants/learning'
 
 export type PersonaType = 'Mom' | 'Drill Sergeant' | 'Toxic Boss' | 'Stoic Sensei'
 
@@ -73,6 +78,7 @@ export interface DaySession {
 	minutes: number
 	sessions: number
 	moodRatings: string[]
+	debtRepaid?: number
 }
 
 interface TimerState {
@@ -141,6 +147,7 @@ export interface ExamSubject {
 
 export interface ExamTracker {
 	examName: string
+	examBoard?: ExamBoard
 	examDate: string
 	targetScore: string
 	subjects: ExamSubject[]
@@ -247,7 +254,7 @@ interface AppContextData {
 	quests: QuestItem[]
 	addXp: (amount: number) => void
 	examTracker: ExamTracker
-	updateExamInfo: (examName: string, examDate: string, targetScore: string) => void
+	updateExamInfo: (examName: string, examDate: string, targetScore: string, examBoard?: ExamBoard) => void
 	addExamSubject: (name: string, icon?: string) => void
 	toggleChapterCompletion: (subjectId: string, chapterId: string) => void
 	addChapter: (subjectId: string, title: string) => void
@@ -273,7 +280,7 @@ interface AppContextData {
 const AppContext = createContext<AppContextData>({} as AppContextData)
 
 function todayStr() {
-	return new Date().toISOString().slice(0, 10)
+	return studyDateKey(new Date())
 }
 
 const MIN_APP_LIMIT_MINUTES = 15
@@ -288,8 +295,8 @@ const DEFAULT_APPS: AppType[] = [
 		locked: true,
 		icon: 'logo-instagram',
 		dailyLimitMinutes: 90,
-		todayUsageMinutes: 42,
-		usageHistory: [78, 74, 69, 55, 48, 44, 42],
+		todayUsageMinutes: 0,
+		usageHistory: [0, 0, 0, 0, 0, 0, 0],
 		focusDebtMinutes: 0,
 		usageDate: todayStr()
 	},
@@ -299,8 +306,8 @@ const DEFAULT_APPS: AppType[] = [
 		locked: true,
 		icon: 'logo-tiktok',
 		dailyLimitMinutes: 75,
-		todayUsageMinutes: 53,
-		usageHistory: [72, 68, 64, 59, 57, 55, 53],
+		todayUsageMinutes: 0,
+		usageHistory: [0, 0, 0, 0, 0, 0, 0],
 		focusDebtMinutes: 0,
 		usageDate: todayStr()
 	},
@@ -310,9 +317,9 @@ const DEFAULT_APPS: AppType[] = [
 		locked: true,
 		icon: 'logo-youtube',
 		dailyLimitMinutes: 120,
-		todayUsageMinutes: 61,
-		usageHistory: [130, 116, 102, 88, 80, 74, 61],
-		focusDebtMinutes: 8,
+		todayUsageMinutes: 0,
+		usageHistory: [0, 0, 0, 0, 0, 0, 0],
+		focusDebtMinutes: 0,
 		usageDate: todayStr()
 	},
 	{
@@ -321,8 +328,8 @@ const DEFAULT_APPS: AppType[] = [
 		locked: false,
 		icon: 'chatbubbles',
 		dailyLimitMinutes: 60,
-		todayUsageMinutes: 19,
-		usageHistory: [32, 28, 25, 24, 22, 20, 19],
+		todayUsageMinutes: 0,
+		usageHistory: [0, 0, 0, 0, 0, 0, 0],
 		focusDebtMinutes: 0,
 		usageDate: todayStr()
 	}
@@ -332,7 +339,7 @@ const DEFAULT_PROFILE: UserProfile = {
 	name: 'Alex Chen',
 	email: 'alex.chen@study.org',
 	isGuest: false,
-	examType: 'UPSC / Competitive Exams',
+	examType: 'GCSE',
 	goals: 'Achieve 6 hours of pure deep work every day & zero distraction relapse',
 	wakeTime: '06:00 AM',
 	avatar: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=200&auto=format&fit=crop&q=80'
@@ -350,7 +357,7 @@ const DEFAULT_NOTIF_SCHEDULE: NotificationSchedule = {
 	reminderMinute: 30,
 	quietHoursEnabled: true,
 	quietHoursStart: '22:00',
-	quietHoursEnd: '06:00'
+	quietHoursEnd: '07:00'
 }
 
 const DEFAULT_BADGES: BadgeItem[] = [
@@ -370,42 +377,29 @@ const DEFAULT_QUESTS: QuestItem[] = [
 ]
 
 const DEFAULT_EXAM_TRACKER: ExamTracker = {
-	examName: 'UPSC Civil Services Prelims',
-	examDate: '2026-05-24',
-	targetScore: '125+ / 200',
+	examName: 'GCSE revision',
+	examDate: '',
+	targetScore: '',
 	subjects: [
 		{
-			id: 's1',
-			name: 'Indian Polity & Governance',
-			icon: 'book',
+			id: 'uk-maths', name: 'Maths', icon: 'calculator',
 			chapters: [
-				{ id: 'c1', title: 'Constitutional Framework & Preamble', completed: true },
-				{ id: 'c2', title: 'Fundamental Rights & Duties', completed: true },
-				{ id: 'c3', title: 'Directive Principles of State Policy', completed: false },
-				{ id: 'c4', title: 'Parliament & State Legislature', completed: false },
-				{ id: 'c5', title: 'Supreme Court & Judicial Review', completed: false }
+				{ id: 'uk-maths-1', title: 'Algebra and graphs', completed: false },
+				{ id: 'uk-maths-2', title: 'Ratio and proportion', completed: false }
 			]
 		},
 		{
-			id: 's2',
-			name: 'Modern Indian History',
-			icon: 'time',
+			id: 'uk-science', name: 'Science', icon: 'flask',
 			chapters: [
-				{ id: 'c6', title: 'Advent of Europeans & British Rule', completed: true },
-				{ id: 'c7', title: 'Revolt of 1857 & Early Resistance', completed: true },
-				{ id: 'c8', title: 'Indian National Movement (1885-1919)', completed: true },
-				{ id: 'c9', title: 'Gandhian Era & Mass Mobilization', completed: false },
-				{ id: 'c10', title: 'Independence and Partition', completed: false }
+				{ id: 'uk-science-1', title: 'Cell biology', completed: false },
+				{ id: 'uk-science-2', title: 'Energy and forces', completed: false }
 			]
 		},
 		{
-			id: 's3',
-			name: 'Economics & Sustainable Dev',
-			icon: 'trending-up',
+			id: 'uk-english', name: 'English', icon: 'book',
 			chapters: [
-				{ id: 'c11', title: 'National Income Accounting & GDP', completed: true },
-				{ id: 'c12', title: 'Monetary Policy & RBI Framework', completed: false },
-				{ id: 'c13', title: 'Fiscal Policy, Budget & Tax Reforms', completed: false }
+				{ id: 'uk-english-1', title: 'Reading for meaning', completed: false },
+				{ id: 'uk-english-2', title: 'Writing for purpose and audience', completed: false }
 			]
 		}
 	]
@@ -413,36 +407,26 @@ const DEFAULT_EXAM_TRACKER: ExamTracker = {
 
 const DEFAULT_DECKS: FlashcardDeckItem[] = [
 	{
-		id: 'd1',
-		title: 'Polity Articles & Amendments',
-		subject: 'Polity',
-		color: '#2DBE8E',
-		cards: [
-			{ id: 'c1', front: 'Article 21 guarantees what right?', back: 'Right to Life and Personal Liberty.', correctReviews: 4, reviews: 4 },
-			{ id: 'c2', front: 'Which amendment introduced GST in India?', back: '101st Constitutional Amendment Act, 2016.', correctReviews: 3, reviews: 4 },
-			{ id: 'c3', front: 'What is the writ of Habeas Corpus?', back: 'To produce the body of an unlawfully detained person.', correctReviews: 2, reviews: 3 }
-		]
+		id: 'uk-deck-maths', title: 'Expanding brackets', subject: 'Maths', color: '#e8cdb3',
+		cards: [{ id: 'uk-card-brackets', front: 'Expand 3(2x − 4).', back: '6x − 12. Multiply both terms by 3.', correctReviews: 0, reviews: 0 }]
 	},
 	{
-		id: 'd2',
-		title: 'Economic Formulas & Curves',
-		subject: 'Economics',
-		color: '#6EC3D9',
-		cards: [
-			{ id: 'c4', front: 'What is the Phillips Curve relationship?', back: 'Inverse relationship between inflation and unemployment in the short run.', correctReviews: 2, reviews: 2 },
-			{ id: 'c5', front: 'Define Repo Rate vs Reverse Repo Rate', back: 'Repo is rate at which RBI lends to commercial banks; Reverse Repo is rate at which RBI borrows.', correctReviews: 3, reviews: 3 }
-		]
+		id: 'uk-deck-science', title: 'Cell biology', subject: 'Biology', color: '#a6c596',
+		cards: [{ id: 'uk-card-osmosis', front: 'What moves in osmosis?', back: 'Water moves through a partially permeable membrane.', correctReviews: 0, reviews: 0 }]
 	},
 	{
-		id: 'd3',
-		title: 'Science & Ecology Hotspots',
-		subject: 'Ecology',
-		color: '#F4A261',
-		cards: [
-			{ id: 'c6', front: 'Name the 4 Biodiversity Hotspots in India.', back: 'Himalayas, Indo-Burma, Western Ghats, and Sundaland.', correctReviews: 1, reviews: 2 }
-		]
+		id: 'uk-deck-history', title: 'Source analysis', subject: 'History', color: '#d8b5a0',
+		cards: [{ id: 'uk-card-evidence', front: 'What three details help you establish a source’s origin?', back: 'Who created it, when they created it and why.', correctReviews: 0, reviews: 0 }]
 	}
 ]
+
+function migrateSampleExam(exam: ExamTracker) {
+	const untouched = exam.examName === 'UPSC Civil Services Prelims' && exam.examDate === '2026-05-24' &&
+		exam.targetScore === '125+ / 200' && exam.subjects.map(({ id }) => id).join(',') === 's1,s2,s3' &&
+		exam.subjects.flatMap(({ chapters }) => chapters.map(({ id }) => id)).join(',') === 'c1,c2,c3,c4,c5,c6,c7,c8,c9,c10,c11,c12,c13' &&
+		exam.subjects.flatMap(({ chapters }) => chapters.filter(({ completed }) => completed).map(({ id }) => id)).join(',') === 'c1,c2,c6,c7,c8,c11'
+	return untouched ? DEFAULT_EXAM_TRACKER : exam
+}
 
 const DEFAULT_PARTNERS: AccountabilityPartnerItem[] = [
 	{
@@ -553,7 +537,7 @@ function normalizeBlockedApps(apps: Partial<AppType>[]): AppType[] {
 		return DEFAULT_APPS.map((app) => ({ ...app, usageDate: today }))
 	}
 
-	return apps.map((app, index) => {
+	return capFocusDebt(apps.map((app, index) => {
 		const fallback = defaultsById.get(app.id ?? '') ?? DEFAULT_APPS[index] ?? DEFAULT_APPS[0]
 		const dailyLimitMinutes = clamp(
 			Number.isFinite(app.dailyLimitMinutes)
@@ -576,29 +560,10 @@ function normalizeBlockedApps(apps: Partial<AppType>[]): AppType[] {
 			dailyLimitMinutes,
 			todayUsageMinutes,
 			usageHistory,
-			focusDebtMinutes: clamp(Math.max(savedDebt, overflowDebt), 0, MAX_TRACKED_USAGE_MINUTES * 2),
+			focusDebtMinutes: Math.max(0, Number.isFinite(app.focusDebtMinutes) ? savedDebt : overflowDebt),
 			usageDate: today
 		}
-	})
-}
-
-function calcStreak(history: DaySession[]): number {
-	if (history.length === 0) return 0
-	const sorted = [...history].sort((a, b) => b.date.localeCompare(a.date))
-	const today = todayStr()
-	let streak = 0
-	let cursor = today
-	for (const entry of sorted) {
-		if (entry.date === cursor && entry.sessions > 0) {
-			streak++
-			const d = new Date(cursor)
-			d.setDate(d.getDate() - 1)
-			cursor = d.toISOString().slice(0, 10)
-		} else {
-			break
-		}
-	}
-	return streak
+	}))
 }
 
 async function loadJSON<T>(key: string, fallback: T): Promise<T> {
@@ -620,14 +585,22 @@ export function AppProvider({ children }: { children: ReactNode }) {
 	const [activeTaskId, setActiveTaskId] = useState<string | null>(null)
 	const [nuclearMode, setNuclearMode] = useState(false)
 	const [tasks, setTasks] = useState<Task[]>([])
-	const [blockedApps, setBlockedApps] = useState<AppType[]>(DEFAULT_APPS)
-	const [sessionHistory, setSessionHistory] = useState<DaySession[]>([])
+	const [{ blockedApps, sessionHistory }, setRevisionActivity] = useState<{ blockedApps: AppType[]; sessionHistory: DaySession[] }>({
+		blockedApps: DEFAULT_APPS,
+		sessionHistory: []
+	})
+	const setBlockedApps = useCallback((update: SetStateAction<AppType[]>) => {
+		setRevisionActivity((current) => ({ ...current, blockedApps: typeof update === 'function' ? update(current.blockedApps) : update }))
+	}, [])
+	const setSessionHistory = useCallback((update: SetStateAction<DaySession[]>) => {
+		setRevisionActivity((current) => ({ ...current, sessionHistory: typeof update === 'function' ? update(current.sessionHistory) : update }))
+	}, [])
 	const [loaded, setLoaded] = useState(false)
 
 	// New states
 	const [userProfile, setUserProfileState] = useState<UserProfile>(DEFAULT_PROFILE)
 	const [globalShieldEnabled, setGlobalShieldEnabledState] = useState<boolean>(true)
-	const [themeMode, setThemeModeState] = useState<'light' | 'dark' | 'system'>('light')
+	const [themeMode, setThemeModeState] = useState<'light' | 'dark' | 'system'>('dark')
 	const [notificationSchedule, setNotificationScheduleState] = useState<NotificationSchedule>(DEFAULT_NOTIF_SCHEDULE)
 	const [permissions, setPermissionsState] = useState<PermissionsState>(DEFAULT_PERMISSIONS)
 	const [tutorialOverlayVisible, setTutorialOverlayVisible] = useState<boolean>(false)
@@ -677,7 +650,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
 				loadJSON<Partial<AppType>[]>(STORAGE_KEY_APPS, DEFAULT_APPS),
 				loadJSON<UserProfile>(STORAGE_KEY_USER_PROFILE, DEFAULT_PROFILE),
 				loadJSON<boolean>(STORAGE_KEY_GLOBAL_SHIELD, true),
-				loadJSON<'light' | 'dark' | 'system'>(STORAGE_KEY_THEME_MODE, 'light'),
+				loadJSON<'light' | 'dark' | 'system'>(STORAGE_KEY_THEME_MODE, 'dark'),
 				loadJSON<NotificationSchedule>(STORAGE_KEY_NOTIF_SCHEDULE, DEFAULT_NOTIF_SCHEDULE),
 				loadJSON<PermissionsState>(STORAGE_KEY_PERMISSIONS, DEFAULT_PERMISSIONS),
 				loadJSON<boolean>(STORAGE_KEY_TUTORIAL_SEEN, false),
@@ -693,7 +666,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
 			setPersonaState(savedPersona)
 			setSessionHistory(savedSessions)
 			setBlockedApps(normalizeBlockedApps(savedApps))
-			setUserProfileState(savedProfile)
+			setUserProfileState(savedProfile.examType === 'UPSC / Competitive Exams' ? { ...savedProfile, examType: DEFAULT_PROFILE.examType } : savedProfile)
 			setGlobalShieldEnabledState(savedShield)
 			setThemeModeState(savedTheme)
 			setNotificationScheduleState(savedNotif)
@@ -705,7 +678,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
 				if (savedAchieve.badges) setBadges(savedAchieve.badges)
 				if (savedAchieve.quests) setQuests(savedAchieve.quests)
 			}
-			setExamTracker(savedExams)
+			setExamTracker(migrateSampleExam(savedExams))
 			setDecks(savedDecks)
 			setPartners(savedPartners)
 			setWellbeing(savedWellbeing)
@@ -839,7 +812,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
 				breakdownSteps: sanitizedSteps && sanitizedSteps.length > 0 ? sanitizedSteps : undefined,
 				notes: options?.notes?.trim() ? options.notes.trim() : undefined,
 				source: options?.source ?? 'manual',
-				dueDate: options?.dueDate || todayStr(),
+				dueDate: options?.dueDate || studyDateKey(new Date()),
 				scheduledTime: options?.scheduledTime || '09:00 AM',
 				subtasks: initialSubtasks,
 				subject: options?.subject || 'General Study'
@@ -951,25 +924,24 @@ export function AppProvider({ children }: { children: ReactNode }) {
 	}
 
 	// ─── Sessions / streak ────────────────────────────────────────
-	const recordSession = (minutes: number) => {
+	const recordSession = useCallback((minutes: number) => {
+		if (!Number.isFinite(minutes) || minutes <= 0) return
 		const today = todayStr()
-		setSessionHistory((prev) => {
-			const existing = prev.find((s) => s.date === today)
-			if (existing) {
-				return prev.map((s) =>
-					s.date === today ? { ...s, minutes: s.minutes + minutes, sessions: s.sessions + 1 } : s
-				)
+		setRevisionActivity((current) => {
+			const debtRepaid = Math.min(focusDebtBalance(current.blockedApps), Math.floor(minutes))
+			const updatedApps = repayFocusDebt(current.blockedApps, minutes)
+			const existing = current.sessionHistory.find((entry) => entry.date === today)
+			const updatedDay = {
+				date: today,
+				minutes: (existing?.minutes ?? 0) + minutes,
+				sessions: (existing?.sessions ?? 0) + 1,
+				moodRatings: existing?.moodRatings ?? [],
+				debtRepaid: (existing?.debtRepaid ?? 0) + debtRepaid,
 			}
-			return [{ date: today, minutes, sessions: 1, moodRatings: [] }, ...prev]
+			return { blockedApps: updatedApps, sessionHistory: [updatedDay, ...current.sessionHistory.filter((entry) => entry.date !== today)] }
 		})
-		setBlockedApps((prev) =>
-			prev.map((app) => ({
-				...app,
-				focusDebtMinutes: Math.max(app.focusDebtMinutes - Math.round(minutes * 0.5), 0)
-			}))
-		)
-		addXp(Math.round(minutes * 2))
-	}
+		setXp((points) => points + Math.round(minutes * 2))
+	}, [])
 
 	const logMood = (mood: string) => {
 		const today = todayStr()
@@ -982,7 +954,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
 		})
 	}
 
-	const daysConsecutive = calcStreak(sessionHistory)
+	const daysConsecutive = countRevisionStreak(sessionHistory, todayStr())
 
 	// ─── App lock ─────────────────────────────────────────────────
 	const toggleAppLock = (id: string) => {
@@ -994,11 +966,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
 			prev.map((app) => {
 				if (app.id !== id) return app
 				const nextLimit = clamp(Math.round(minutes), MIN_APP_LIMIT_MINUTES, MAX_APP_LIMIT_MINUTES)
-				const overflowDebt = Math.max(app.todayUsageMinutes - nextLimit, 0) * 2
 				return {
 					...app,
-					dailyLimitMinutes: nextLimit,
-					focusDebtMinutes: Math.max(app.focusDebtMinutes, overflowDebt)
+					dailyLimitMinutes: nextLimit
 				}
 			})
 		)
@@ -1008,23 +978,24 @@ export function AppProvider({ children }: { children: ReactNode }) {
 		if (!Number.isFinite(minutes) || minutes === 0) return
 		const today = todayStr()
 
-		setBlockedApps((prev) =>
-			prev.map((app) => {
+		setBlockedApps((prev) => {
+			const remainingAllowance = MAX_FOCUS_DEBT - focusDebtBalance(prev)
+			return prev.map((app) => {
 				if (app.id !== id) return app
 				const { todayUsageMinutes: currentUsage, usageHistory } = syncAppUsageWindow(app, app, today)
 				const nextUsage = clamp(currentUsage + Math.round(minutes), 0, MAX_TRACKED_USAGE_MINUTES)
 				const nextHistory = [...usageHistory]
 				nextHistory[nextHistory.length - 1] = nextUsage
-				const overflowDebt = Math.max(nextUsage - app.dailyLimitMinutes, 0) * 2
+				const overflowDebt = addedUsageDebt(currentUsage, nextUsage, app.dailyLimitMinutes)
 				return {
 					...app,
 					todayUsageMinutes: nextUsage,
 					usageHistory: nextHistory,
-					focusDebtMinutes: Math.max(app.focusDebtMinutes, overflowDebt),
+					focusDebtMinutes: app.focusDebtMinutes + Math.min(remainingAllowance, overflowDebt),
 					usageDate: today
 				}
 			})
-		)
+		})
 	}
 
 	const setPersona = (p: PersonaType) => setPersonaState(p)
@@ -1035,6 +1006,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
 	}
 
 	const deleteAccount = async () => {
+		const session = await readTaraSession()
+		if (session) await deleteTaraHistory(session.user.id)
 		await logout()
 		setUserProfileState({
 			name: 'Guest User',
@@ -1126,12 +1099,13 @@ export function AppProvider({ children }: { children: ReactNode }) {
 	}
 
 	// ─── Exam Tracker ────────────────────────────────────────────
-	const updateExamInfo = (examName: string, examDate: string, targetScore: string) => {
+	const updateExamInfo = (examName: string, examDate: string, targetScore: string, examBoard?: ExamBoard) => {
 		setExamTracker((prev) => ({
 			...prev,
 			examName,
 			examDate,
-			targetScore
+			targetScore,
+			examBoard
 		}))
 	}
 
@@ -1327,7 +1301,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
 			deleteItemAsync(STORAGE_KEY_TASKS),
 			deleteItemAsync(STORAGE_KEY_PERSONA),
 			deleteItemAsync(STORAGE_KEY_SESSIONS),
-			deleteItemAsync(STORAGE_KEY_APPS)
+			deleteItemAsync(STORAGE_KEY_APPS),
+			clearTaraSession()
 		])
 	}
 

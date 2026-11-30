@@ -31,16 +31,21 @@
       [
         "expo-splash-screen",
         {
-          "image": "./assets/images/splash-icon.png",
-          "imageWidth": 200,
+          "image": "./assets/images/launch-mark.png",
+          "imageWidth": 184,
           "resizeMode": "contain",
-          "backgroundColor": "#EDF9FB",
-          "dark": {
-            "backgroundColor": "#EDF9FB"
-          }
+          "backgroundColor": "#2b231f"
         }
       ],
-      "expo-font"
+      "expo-font",
+      "expo-video",
+      [
+        "expo-audio",
+        {
+          "microphonePermission": "Allow Sage Mode to turn your voice into study cards and chat drafts."
+        }
+      ],
+      "expo-sharing"
     ],
     "experiments": {
       "typedRoutes": true,

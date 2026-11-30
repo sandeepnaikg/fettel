@@ -3,9 +3,9 @@ import { View, Text, StyleSheet, ScrollView, Pressable, TextInput, Alert, Activi
 import { SafeAreaView } from 'react-native-safe-area-context'
 import { router } from 'expo-router'
 import { Ionicons } from '@expo/vector-icons'
-import { brand, shadows } from '@/constants/brand'
+import { workspaceColors as colors, workspaceHeading, workspaceShadows as shadows } from '@/constants/workspace-theme'
 import { useAppContext } from '@/context/AppContext'
-import { OnboardingBackground } from '@/components/onboarding-background'
+import { WorkspaceBackdrop } from '@/components/workspace-appearance'
 import { HeaderNavButton } from '@/components/header-nav-button'
 
 export default function BackupSyncScreen() {
@@ -63,9 +63,9 @@ export default function BackupSyncScreen() {
 
 	return (
 		<SafeAreaView style={styles.container}>
-			<OnboardingBackground />
+			<WorkspaceBackdrop />
 			<View style={styles.header}>
-				<HeaderNavButton icon="arrow-back" fallbackHref="/(tabs)" />
+				<HeaderNavButton icon="arrow-back" fallbackHref="/dashboard" />
 				<Text style={styles.headerTitle}>Backup & Sync Status</Text>
 				<View style={{ width: 42 }} />
 			</View>
@@ -78,7 +78,7 @@ export default function BackupSyncScreen() {
 							<Ionicons
 								name={syncStatus === 'syncing' ? 'sync' : 'cloud-done'}
 								size={28}
-								color={brand.colors.primary}
+								color={colors.primary}
 							/>
 						</View>
 						<View style={styles.statusCopy}>
@@ -95,9 +95,9 @@ export default function BackupSyncScreen() {
 						disabled={syncStatus === 'syncing'}
 					>
 						{syncStatus === 'syncing' ? (
-							<ActivityIndicator size="small" color={brand.colors.ink} />
+							<ActivityIndicator size="small" color={colors.ink} />
 						) : (
-							<Ionicons name="refresh" size={16} color={brand.colors.ink} />
+							<Ionicons name="refresh" size={16} color={colors.ink} />
 						)}
 						<Text style={styles.syncNowBtnText}>
 							{syncStatus === 'syncing' ? 'Synchronizing...' : 'Sync Now'}
@@ -110,11 +110,11 @@ export default function BackupSyncScreen() {
 					<Text style={styles.cardTitle}>Conflict Resolution & Integrity</Text>
 					<View style={styles.integrityRow}>
 						<View style={styles.integrityItem}>
-							<Ionicons name="checkmark-circle" size={18} color={brand.colors.primary} />
+							<Ionicons name="checkmark-circle" size={18} color={colors.primary} />
 							<Text style={styles.integrityLabel}>0 Conflicts Detected</Text>
 						</View>
 						<View style={styles.integrityItem}>
-							<Ionicons name="shield-checkmark" size={18} color={brand.colors.primary} />
+							<Ionicons name="shield-checkmark" size={18} color={colors.primary} />
 							<Text style={styles.integrityLabel}>End-to-End Encrypted</Text>
 						</View>
 					</View>
@@ -133,12 +133,12 @@ export default function BackupSyncScreen() {
 
 					<View style={styles.portabilityRow}>
 						<Pressable style={styles.exportBtn} onPress={handleExport}>
-							<Ionicons name="download-outline" size={18} color={brand.colors.ink} />
+							<Ionicons name="download-outline" size={18} color={colors.ink} />
 							<Text style={styles.exportBtnText}>Export JSON</Text>
 						</Pressable>
 
 						<Pressable style={styles.importBtn} onPress={() => setShowImportBox((prev) => !prev)}>
-							<Ionicons name="cloud-upload-outline" size={18} color={brand.colors.ink} />
+							<Ionicons name="cloud-upload-outline" size={18} color={colors.ink} />
 							<Text style={styles.importBtnText}>Import Backup</Text>
 						</Pressable>
 					</View>
@@ -150,7 +150,7 @@ export default function BackupSyncScreen() {
 						<View style={styles.exportHeader}>
 							<Text style={styles.cardTitle}>Exported JSON Payload</Text>
 							<Pressable onPress={() => setShowExportBox(false)}>
-								<Ionicons name="close" size={18} color={brand.colors.inkSoft} />
+								<Ionicons name="close" size={18} color={colors.inkSoft} />
 							</Pressable>
 						</View>
 						<TextInput
@@ -166,7 +166,7 @@ export default function BackupSyncScreen() {
 								Alert.alert('JSON Export Ready', 'You can copy this text to store in your private notes or cloud vault.')
 							}}
 						>
-							<Ionicons name="copy-outline" size={16} color={brand.colors.ink} />
+							<Ionicons name="copy-outline" size={16} color={colors.ink} />
 							<Text style={styles.copyBtnText}>Copy JSON Data</Text>
 						</Pressable>
 					</View>
@@ -179,14 +179,14 @@ export default function BackupSyncScreen() {
 						<TextInput
 							style={styles.jsonBox}
 							placeholder="Paste valid Sage Mode backup JSON here..."
-							placeholderTextColor={brand.colors.inkSoft}
+							placeholderTextColor={colors.inkSoft}
 							value={importJsonText}
 							onChangeText={setImportJsonText}
 							multiline
 							numberOfLines={6}
 						/>
 						<Pressable style={styles.restoreBtn} onPress={handleImport}>
-							<Ionicons name="checkmark" size={16} color={brand.colors.ink} />
+							<Ionicons name="checkmark" size={16} color={colors.ink} />
 							<Text style={styles.restoreBtnText}>Validate & Restore Data</Text>
 						</Pressable>
 					</View>
@@ -199,7 +199,7 @@ export default function BackupSyncScreen() {
 const styles = StyleSheet.create({
 	container: {
 		flex: 1,
-		backgroundColor: brand.colors.canvas
+		backgroundColor: colors.canvas
 	},
 	header: {
 		flexDirection: 'row',
@@ -210,9 +210,9 @@ const styles = StyleSheet.create({
 		paddingBottom: 12
 	},
 	headerTitle: {
-		fontSize: 18,
-		fontWeight: '800',
-		color: brand.colors.ink
+		...workspaceHeading,
+		fontSize: 26,
+		lineHeight: 32
 	},
 	scrollContent: {
 		paddingHorizontal: 20,
@@ -221,10 +221,10 @@ const styles = StyleSheet.create({
 		gap: 14
 	},
 	heroCard: {
-		backgroundColor: brand.colors.surface,
+		backgroundColor: colors.surface,
 		borderRadius: 24,
 		borderWidth: 1,
-		borderColor: brand.colors.border,
+		borderColor: colors.border,
 		padding: 20,
 		...shadows.soft
 	},
@@ -238,7 +238,7 @@ const styles = StyleSheet.create({
 		width: 54,
 		height: 54,
 		borderRadius: 27,
-		backgroundColor: brand.colors.surfaceSoft,
+		backgroundColor: colors.surfaceSoft,
 		alignItems: 'center',
 		justifyContent: 'center'
 	},
@@ -248,11 +248,11 @@ const styles = StyleSheet.create({
 	statusHeading: {
 		fontSize: 16,
 		fontWeight: '800',
-		color: brand.colors.ink
+		color: colors.ink
 	},
 	statusMeta: {
 		fontSize: 12,
-		color: brand.colors.inkSoft,
+		color: colors.inkSoft,
 		marginTop: 3
 	},
 	syncNowBtn: {
@@ -260,7 +260,7 @@ const styles = StyleSheet.create({
 		alignItems: 'center',
 		justifyContent: 'center',
 		gap: 8,
-		backgroundColor: brand.colors.primary,
+		backgroundColor: colors.surfaceRaised,
 		paddingVertical: 14,
 		borderRadius: 16,
 		...shadows.soft
@@ -268,25 +268,25 @@ const styles = StyleSheet.create({
 	syncNowBtnText: {
 		fontSize: 14,
 		fontWeight: '800',
-		color: brand.colors.ink
+		color: colors.ink
 	},
 	card: {
-		backgroundColor: brand.colors.surface,
+		backgroundColor: colors.surface,
 		borderRadius: 20,
 		borderWidth: 1,
-		borderColor: brand.colors.border,
+		borderColor: colors.border,
 		padding: 18,
 		...shadows.soft
 	},
 	cardTitle: {
 		fontSize: 16,
 		fontWeight: '800',
-		color: brand.colors.ink,
+		color: colors.ink,
 		marginBottom: 6
 	},
 	cardDesc: {
 		fontSize: 13,
-		color: brand.colors.inkSoft,
+		color: colors.inkSoft,
 		lineHeight: 19,
 		marginBottom: 14
 	},
@@ -304,11 +304,11 @@ const styles = StyleSheet.create({
 	integrityLabel: {
 		fontSize: 13,
 		fontWeight: '700',
-		color: brand.colors.ink
+		color: colors.ink
 	},
 	integrityNote: {
 		fontSize: 12,
-		color: brand.colors.inkSoft,
+		color: colors.inkSoft,
 		lineHeight: 18,
 		marginTop: 6
 	},
@@ -322,16 +322,16 @@ const styles = StyleSheet.create({
 		alignItems: 'center',
 		justifyContent: 'center',
 		gap: 6,
-		backgroundColor: brand.colors.surfaceSoft,
+		backgroundColor: colors.surfaceSoft,
 		borderWidth: 1,
-		borderColor: brand.colors.border,
+		borderColor: colors.border,
 		borderRadius: 14,
 		paddingVertical: 13
 	},
 	exportBtnText: {
 		fontSize: 13,
 		fontWeight: '800',
-		color: brand.colors.ink
+		color: colors.ink
 	},
 	importBtn: {
 		flex: 1,
@@ -339,16 +339,16 @@ const styles = StyleSheet.create({
 		alignItems: 'center',
 		justifyContent: 'center',
 		gap: 6,
-		backgroundColor: brand.colors.surface,
+		backgroundColor: colors.surface,
 		borderWidth: 1,
-		borderColor: brand.colors.border,
+		borderColor: colors.border,
 		borderRadius: 14,
 		paddingVertical: 13
 	},
 	importBtnText: {
 		fontSize: 13,
 		fontWeight: '700',
-		color: brand.colors.ink
+		color: colors.ink
 	},
 	exportHeader: {
 		flexDirection: 'row',
@@ -357,14 +357,14 @@ const styles = StyleSheet.create({
 		marginBottom: 8
 	},
 	jsonBox: {
-		backgroundColor: brand.colors.canvas,
+		backgroundColor: colors.canvas,
 		borderWidth: 1,
-		borderColor: brand.colors.border,
+		borderColor: colors.border,
 		borderRadius: 12,
 		padding: 10,
 		fontSize: 11,
 		fontFamily: Platform.OS === 'ios' ? 'Menlo' : 'monospace',
-		color: brand.colors.ink,
+		color: colors.ink,
 		marginBottom: 10,
 		textAlignVertical: 'top'
 	},
@@ -373,27 +373,27 @@ const styles = StyleSheet.create({
 		alignItems: 'center',
 		justifyContent: 'center',
 		gap: 6,
-		backgroundColor: brand.colors.surfaceSoft,
+		backgroundColor: colors.surfaceSoft,
 		borderRadius: 12,
 		paddingVertical: 10
 	},
 	copyBtnText: {
 		fontSize: 13,
 		fontWeight: '700',
-		color: brand.colors.ink
+		color: colors.ink
 	},
 	restoreBtn: {
 		flexDirection: 'row',
 		alignItems: 'center',
 		justifyContent: 'center',
 		gap: 6,
-		backgroundColor: brand.colors.primary,
+		backgroundColor: colors.surfaceRaised,
 		borderRadius: 14,
 		paddingVertical: 12
 	},
 	restoreBtnText: {
 		fontSize: 13,
 		fontWeight: '800',
-		color: brand.colors.ink
+		color: colors.ink
 	}
 })

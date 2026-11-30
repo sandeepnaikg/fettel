@@ -3,10 +3,10 @@ import { View, Text, StyleSheet, ScrollView, Pressable, TextInput, Alert, Modal 
 import { SafeAreaView } from 'react-native-safe-area-context'
 import { router } from 'expo-router'
 import { Ionicons } from '@expo/vector-icons'
-import { brand, shadows } from '@/constants/brand'
+import { workspaceColors as colors, workspaceHeading, workspaceShadows as shadows } from '@/constants/workspace-theme'
 import { useMarketContext } from '@/context/MarketContext'
 import { useAppContext } from '@/context/AppContext'
-import { OnboardingBackground } from '@/components/onboarding-background'
+import { WorkspaceBackdrop } from '@/components/workspace-appearance'
 import { HeaderNavButton } from '@/components/header-nav-button'
 import { EmptyState } from '@/components/empty-state'
 
@@ -85,31 +85,31 @@ export default function NotesLibraryScreen() {
 
 	return (
 		<SafeAreaView style={styles.container}>
-			<OnboardingBackground />
+			<WorkspaceBackdrop />
 			<View style={styles.header}>
-				<HeaderNavButton icon="arrow-back" fallbackHref="/(tabs)" />
+				<HeaderNavButton icon="arrow-back" fallbackHref="/dashboard" />
 				<View style={styles.titleWrap}>
 					<Text style={styles.headerTitle}>Notes & Knowledge Library</Text>
 					<Text style={styles.headerSubtitle}>{studyNotes.length} captures preserved</Text>
 				</View>
 				<Pressable style={styles.addBtn} onPress={() => setIsCreatingNote(true)}>
-					<Ionicons name="add" size={22} color={brand.colors.ink} />
+					<Ionicons name="add" size={22} color={colors.ink} />
 				</Pressable>
 			</View>
 
 			{/* Search Bar */}
 			<View style={styles.searchBarWrap}>
-				<Ionicons name="search" size={18} color={brand.colors.inkSoft} />
+				<Ionicons name="search" size={18} color={colors.inkSoft} />
 				<TextInput
 					style={styles.searchInput}
 					placeholder="Search notes, concepts, formulas..."
-					placeholderTextColor={brand.colors.inkSoft}
+					placeholderTextColor={colors.inkSoft}
 					value={searchQuery}
 					onChangeText={setSearchQuery}
 				/>
 				{searchQuery.length > 0 && (
 					<Pressable onPress={() => setSearchQuery('')}>
-						<Ionicons name="close-circle" size={18} color={brand.colors.inkSoft} />
+						<Ionicons name="close-circle" size={18} color={colors.inkSoft} />
 					</Pressable>
 				)}
 			</View>
@@ -161,7 +161,7 @@ export default function NotesLibraryScreen() {
 										handleGenerateCardsFromNote(note)
 									}}
 								>
-									<Ionicons name="sparkles-outline" size={14} color={brand.colors.primary} />
+									<Ionicons name="sparkles-outline" size={14} color={colors.primary} />
 									<Text style={styles.makeCardsBtnText}>Generate Cards</Text>
 								</Pressable>
 
@@ -172,7 +172,7 @@ export default function NotesLibraryScreen() {
 										handleDeleteNote(note.id, note.title)
 									}}
 								>
-									<Ionicons name="trash-outline" size={16} color={brand.colors.inkSoft} />
+									<Ionicons name="trash-outline" size={16} color={colors.inkSoft} />
 								</Pressable>
 							</View>
 						</Pressable>
@@ -202,7 +202,7 @@ export default function NotesLibraryScreen() {
 									{activeNote.title}
 								</Text>
 								<Pressable onPress={() => setActiveNote(null)} style={styles.closeBtn}>
-									<Ionicons name="close" size={20} color={brand.colors.ink} />
+									<Ionicons name="close" size={20} color={colors.ink} />
 								</Pressable>
 							</View>
 							<ScrollView showsVerticalScrollIndicator={false} style={{ maxHeight: 360 }}>
@@ -216,7 +216,7 @@ export default function NotesLibraryScreen() {
 										setActiveNote(null)
 									}}
 								>
-									<Ionicons name="sparkles" size={16} color={brand.colors.ink} />
+									<Ionicons name="sparkles" size={16} color={colors.ink} />
 									<Text style={styles.footerActionBtnText}>Make Flashcard Deck</Text>
 								</Pressable>
 							</View>
@@ -233,20 +233,20 @@ export default function NotesLibraryScreen() {
 							<View style={styles.modalHeader}>
 								<Text style={styles.modalHeaderTitle}>New Study Capture</Text>
 								<Pressable onPress={() => setIsCreatingNote(false)} style={styles.closeBtn}>
-									<Ionicons name="close" size={20} color={brand.colors.ink} />
+									<Ionicons name="close" size={20} color={colors.ink} />
 								</Pressable>
 							</View>
 							<TextInput
 								style={styles.createTitleInput}
 								placeholder="Topic or subject title"
-								placeholderTextColor={brand.colors.inkSoft}
+								placeholderTextColor={colors.inkSoft}
 								value={newTitle}
 								onChangeText={setNewTitle}
 							/>
 							<TextInput
 								style={styles.createContentInput}
 								placeholder="Enter key ideas, definitions, mistakes to avoid, formulas..."
-								placeholderTextColor={brand.colors.inkSoft}
+								placeholderTextColor={colors.inkSoft}
 								value={newContent}
 								onChangeText={setNewContent}
 								multiline
@@ -257,7 +257,7 @@ export default function NotesLibraryScreen() {
 									<Text style={styles.saveOnlyBtnText}>Save Note Only</Text>
 								</Pressable>
 								<Pressable style={styles.saveAndCardsBtn} onPress={() => handleSaveNewNote(true)}>
-									<Ionicons name="sparkles" size={14} color={brand.colors.ink} />
+									<Ionicons name="sparkles" size={14} color={colors.ink} />
 									<Text style={styles.saveAndCardsBtnText}>Save + Make Cards</Text>
 								</Pressable>
 							</View>
@@ -272,7 +272,7 @@ export default function NotesLibraryScreen() {
 const styles = StyleSheet.create({
 	container: {
 		flex: 1,
-		backgroundColor: brand.colors.canvas
+		backgroundColor: colors.canvas
 	},
 	header: {
 		flexDirection: 'row',
@@ -287,20 +287,20 @@ const styles = StyleSheet.create({
 		marginLeft: 8
 	},
 	headerTitle: {
-		fontSize: 18,
-		fontWeight: '800',
-		color: brand.colors.ink
+		...workspaceHeading,
+		fontSize: 26,
+		lineHeight: 32
 	},
 	headerSubtitle: {
 		fontSize: 12,
-		color: brand.colors.inkSoft,
+		color: colors.inkSoft,
 		marginTop: 2
 	},
 	addBtn: {
 		width: 40,
 		height: 40,
 		borderRadius: 20,
-		backgroundColor: brand.colors.primary,
+		backgroundColor: colors.surfaceRaised,
 		alignItems: 'center',
 		justifyContent: 'center',
 		...shadows.soft
@@ -309,9 +309,9 @@ const styles = StyleSheet.create({
 		flexDirection: 'row',
 		alignItems: 'center',
 		gap: 10,
-		backgroundColor: brand.colors.surface,
+		backgroundColor: colors.surface,
 		borderWidth: 1,
-		borderColor: brand.colors.border,
+		borderColor: colors.border,
 		borderRadius: 16,
 		marginHorizontal: 20,
 		paddingHorizontal: 14,
@@ -322,7 +322,7 @@ const styles = StyleSheet.create({
 	searchInput: {
 		flex: 1,
 		fontSize: 14,
-		color: brand.colors.ink
+		color: colors.ink
 	},
 	tagScrollContent: {
 		paddingHorizontal: 20,
@@ -330,24 +330,24 @@ const styles = StyleSheet.create({
 		paddingVertical: 8
 	},
 	tagChip: {
-		backgroundColor: brand.colors.surface,
+		backgroundColor: colors.surface,
 		borderWidth: 1,
-		borderColor: brand.colors.border,
+		borderColor: colors.border,
 		paddingHorizontal: 14,
 		paddingVertical: 8,
 		borderRadius: 12
 	},
 	tagChipActive: {
-		backgroundColor: brand.colors.primarySoft,
-		borderColor: brand.colors.primary
+		backgroundColor: colors.primarySoft,
+		borderColor: colors.primary
 	},
 	tagChipText: {
 		fontSize: 12,
 		fontWeight: '700',
-		color: brand.colors.inkSoft
+		color: colors.inkSoft
 	},
 	tagChipTextActive: {
-		color: brand.colors.ink,
+		color: colors.ink,
 		fontWeight: '800'
 	},
 	scrollContent: {
@@ -357,10 +357,10 @@ const styles = StyleSheet.create({
 		gap: 12
 	},
 	noteCard: {
-		backgroundColor: brand.colors.surface,
+		backgroundColor: colors.surface,
 		borderRadius: 20,
 		borderWidth: 1,
-		borderColor: brand.colors.border,
+		borderColor: colors.border,
 		padding: 16,
 		...shadows.soft
 	},
@@ -373,19 +373,19 @@ const styles = StyleSheet.create({
 	noteTitle: {
 		fontSize: 16,
 		fontWeight: '800',
-		color: brand.colors.ink,
+		color: colors.ink,
 		flex: 1,
 		marginRight: 8
 	},
 	noteDate: {
 		fontSize: 11,
 		fontWeight: '700',
-		color: brand.colors.primary
+		color: colors.primary
 	},
 	noteSnippet: {
 		fontSize: 13,
 		lineHeight: 20,
-		color: brand.colors.inkSoft,
+		color: colors.inkSoft,
 		marginBottom: 12
 	},
 	cardActionsRow: {
@@ -393,14 +393,14 @@ const styles = StyleSheet.create({
 		alignItems: 'center',
 		justifyContent: 'space-between',
 		borderTopWidth: 1,
-		borderTopColor: brand.colors.border,
+		borderTopColor: colors.border,
 		paddingTop: 10
 	},
 	makeCardsBtn: {
 		flexDirection: 'row',
 		alignItems: 'center',
 		gap: 6,
-		backgroundColor: brand.colors.surfaceSoft,
+		backgroundColor: colors.surfaceSoft,
 		paddingHorizontal: 12,
 		paddingVertical: 6,
 		borderRadius: 10
@@ -408,18 +408,18 @@ const styles = StyleSheet.create({
 	makeCardsBtnText: {
 		fontSize: 12,
 		fontWeight: '800',
-		color: brand.colors.ink
+		color: colors.ink
 	},
 	trashBtn: {
 		padding: 6
 	},
 	modalBackdrop: {
 		flex: 1,
-		backgroundColor: 'rgba(10,25,20,0.6)',
+		backgroundColor: 'rgba(23,17,14,0.7)',
 		justifyContent: 'flex-end'
 	},
 	modalCard: {
-		backgroundColor: brand.colors.surface,
+		backgroundColor: colors.surface,
 		borderTopLeftRadius: 28,
 		borderTopRightRadius: 28,
 		padding: 24,
@@ -435,21 +435,21 @@ const styles = StyleSheet.create({
 	modalHeaderTitle: {
 		fontSize: 18,
 		fontWeight: '900',
-		color: brand.colors.ink,
+		color: colors.ink,
 		flex: 1
 	},
 	closeBtn: {
 		width: 32,
 		height: 32,
 		borderRadius: 16,
-		backgroundColor: brand.colors.surfaceSoft,
+		backgroundColor: colors.surfaceSoft,
 		alignItems: 'center',
 		justifyContent: 'center'
 	},
 	modalFullContent: {
 		fontSize: 14,
 		lineHeight: 22,
-		color: brand.colors.inkSoft
+		color: colors.inkSoft
 	},
 	modalFooter: {
 		marginTop: 16
@@ -459,36 +459,36 @@ const styles = StyleSheet.create({
 		alignItems: 'center',
 		justifyContent: 'center',
 		gap: 8,
-		backgroundColor: brand.colors.primary,
+		backgroundColor: colors.surfaceRaised,
 		paddingVertical: 14,
 		borderRadius: 16
 	},
 	footerActionBtnText: {
 		fontSize: 14,
 		fontWeight: '800',
-		color: brand.colors.ink
+		color: colors.ink
 	},
 	createTitleInput: {
-		backgroundColor: brand.colors.canvas,
+		backgroundColor: colors.canvas,
 		borderWidth: 1,
-		borderColor: brand.colors.border,
+		borderColor: colors.border,
 		borderRadius: 14,
 		paddingHorizontal: 14,
 		paddingVertical: 12,
 		fontSize: 14,
-		color: brand.colors.ink,
+		color: colors.ink,
 		marginBottom: 10
 	},
 	createContentInput: {
 		minHeight: 140,
-		backgroundColor: brand.colors.canvas,
+		backgroundColor: colors.canvas,
 		borderWidth: 1,
-		borderColor: brand.colors.border,
+		borderColor: colors.border,
 		borderRadius: 16,
 		paddingHorizontal: 14,
 		paddingVertical: 12,
 		fontSize: 14,
-		color: brand.colors.ink,
+		color: colors.ink,
 		marginBottom: 14
 	},
 	createActionsRow: {
@@ -499,16 +499,16 @@ const styles = StyleSheet.create({
 		flex: 1,
 		alignItems: 'center',
 		justifyContent: 'center',
-		backgroundColor: brand.colors.surface,
+		backgroundColor: colors.surface,
 		borderWidth: 1,
-		borderColor: brand.colors.border,
+		borderColor: colors.border,
 		borderRadius: 14,
 		paddingVertical: 13
 	},
 	saveOnlyBtnText: {
 		fontSize: 13,
 		fontWeight: '700',
-		color: brand.colors.ink
+		color: colors.ink
 	},
 	saveAndCardsBtn: {
 		flex: 1.2,
@@ -516,13 +516,13 @@ const styles = StyleSheet.create({
 		alignItems: 'center',
 		justifyContent: 'center',
 		gap: 6,
-		backgroundColor: brand.colors.primary,
+		backgroundColor: colors.surfaceRaised,
 		borderRadius: 14,
 		paddingVertical: 13
 	},
 	saveAndCardsBtnText: {
 		fontSize: 13,
 		fontWeight: '800',
-		color: brand.colors.ink
+		color: colors.ink
 	}
 })

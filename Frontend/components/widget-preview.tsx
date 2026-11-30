@@ -2,10 +2,14 @@ import React from 'react'
 import { View, Text, StyleSheet, Pressable } from 'react-native'
 import { Ionicons } from '@expo/vector-icons'
 import { router } from 'expo-router'
-import { brand, shadows } from '@/constants/brand'
+import { shadows } from '@/constants/brand'
+import { lightColors, workspaceColors, type SharedColors } from '@/constants/workspace-theme'
+import { useAppColors } from '@/components/workspace-appearance'
 import { useAppContext } from '@/context/AppContext'
 
 export function WidgetPreview() {
+	const colors = useAppColors()
+	const styles = colors === workspaceColors ? workspaceStyles : lightStyles
 	const { tasks, daysConsecutive, toggleTaskCompletion, setActiveTaskId, setNuclearMode } = useAppContext()
 
 	const pendingTasks = tasks.filter((t) => !t.isCompleted)
@@ -29,7 +33,7 @@ export function WidgetPreview() {
 			<View style={styles.topRow}>
 				<View style={styles.logoRow}>
 					<View style={styles.miniIcon}>
-						<Ionicons name="sparkles" size={14} color={brand.colors.primary} />
+						<Ionicons name="sparkles" size={14} color={colors.primary} />
 					</View>
 					<Text style={styles.widgetBrand}>SAGE MODE WIDGET</Text>
 				</View>
@@ -46,7 +50,7 @@ export function WidgetPreview() {
 							onPress={() => toggleTaskCompletion(nextTask.id)}
 							style={styles.checkCircle}
 						>
-							<Ionicons name="ellipse-outline" size={20} color={brand.colors.inkSoft} />
+							<Ionicons name="ellipse-outline" size={20} color={colors.inkSoft} />
 						</Pressable>
 						<View style={styles.taskTextWrap}>
 							<Text style={styles.taskTitle} numberOfLines={1}>
@@ -57,7 +61,7 @@ export function WidgetPreview() {
 							</Text>
 						</View>
 						<Pressable onPress={handleStartFocus} style={styles.playBtn}>
-							<Ionicons name="play" size={14} color={brand.colors.ink} />
+							<Ionicons name="play" size={14} color={colors.onPrimary} />
 						</Pressable>
 					</View>
 				) : (
@@ -79,12 +83,12 @@ export function WidgetPreview() {
 	)
 }
 
-const styles = StyleSheet.create({
+const makeStyles = (colors: SharedColors) => StyleSheet.create({
 	container: {
-		backgroundColor: brand.colors.surface,
+		backgroundColor: colors.surface,
 		borderRadius: 24,
 		borderWidth: 1,
-		borderColor: brand.colors.border,
+		borderColor: colors.border,
 		padding: 16,
 		marginVertical: 10,
 		...shadows.card
@@ -104,21 +108,21 @@ const styles = StyleSheet.create({
 		width: 22,
 		height: 22,
 		borderRadius: 11,
-		backgroundColor: brand.colors.surfaceSoft,
+		backgroundColor: colors.surfaceSoft,
 		alignItems: 'center',
 		justifyContent: 'center'
 	},
 	widgetBrand: {
 		fontSize: 11,
 		fontWeight: '800',
-		color: brand.colors.inkSoft,
+		color: colors.inkSoft,
 		letterSpacing: 1
 	},
 	streakBadge: {
 		flexDirection: 'row',
 		alignItems: 'center',
 		gap: 4,
-		backgroundColor: brand.colors.surfaceSoft,
+		backgroundColor: colors.surfaceSoft,
 		paddingHorizontal: 8,
 		paddingVertical: 4,
 		borderRadius: 999
@@ -129,15 +133,15 @@ const styles = StyleSheet.create({
 	streakText: {
 		fontSize: 12,
 		fontWeight: '800',
-		color: brand.colors.ink
+		color: colors.ink
 	},
 	taskCard: {
-		backgroundColor: brand.colors.canvas,
+		backgroundColor: colors.canvas,
 		borderRadius: 16,
 		padding: 12,
 		marginBottom: 12,
 		borderWidth: 1,
-		borderColor: brand.colors.border
+		borderColor: colors.border
 	},
 	taskInner: {
 		flexDirection: 'row',
@@ -153,18 +157,18 @@ const styles = StyleSheet.create({
 	taskTitle: {
 		fontSize: 14,
 		fontWeight: '800',
-		color: brand.colors.ink
+		color: colors.ink
 	},
 	taskMeta: {
 		fontSize: 12,
-		color: brand.colors.inkSoft,
+		color: colors.inkSoft,
 		marginTop: 2
 	},
 	playBtn: {
 		width: 32,
 		height: 32,
 		borderRadius: 16,
-		backgroundColor: brand.colors.primary,
+		backgroundColor: colors.primary,
 		alignItems: 'center',
 		justifyContent: 'center'
 	},
@@ -173,7 +177,7 @@ const styles = StyleSheet.create({
 	},
 	noTaskText: {
 		fontSize: 13,
-		color: brand.colors.inkSoft,
+		color: colors.inkSoft,
 		fontStyle: 'italic'
 	},
 	footerRow: {
@@ -185,18 +189,21 @@ const styles = StyleSheet.create({
 	footerLabel: {
 		fontSize: 11,
 		fontWeight: '700',
-		color: brand.colors.inkSoft
+		color: colors.inkSoft
 	},
 	progressBar: {
 		flex: 1,
 		height: 6,
 		borderRadius: 3,
-		backgroundColor: brand.colors.surfaceSoft,
+		backgroundColor: colors.surfaceSoft,
 		overflow: 'hidden'
 	},
 	progressFill: {
 		height: '100%',
-		backgroundColor: brand.colors.primary,
+		backgroundColor: colors.primary,
 		borderRadius: 3
 	}
 })
+
+const lightStyles = makeStyles(lightColors)
+const workspaceStyles = makeStyles(workspaceColors)

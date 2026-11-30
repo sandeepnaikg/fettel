@@ -1,123 +1,84 @@
-import React, { useEffect, useRef } from 'react'
+import React, { useEffect, useState } from 'react'
 import { createCompactStyles } from '@/constants/compact'
-import { Animated, Dimensions, Pressable, Text, View } from 'react-native'
+import { Animated, AppState, Platform, Pressable, StyleSheet, Text, View, type TextStyle, type ViewStyle } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
-import { Ionicons } from '@expo/vector-icons'
-import { router } from 'expo-router'
+import { useEvent } from 'expo'
+import { router, useSegments } from 'expo-router'
 import * as Haptics from 'expo-haptics'
+import { Image } from 'expo-image'
+import { LinearGradient } from 'expo-linear-gradient'
+import { useVideoPlayer, VideoView } from 'expo-video'
+import { useReducedMotion } from 'react-native-reanimated'
 
-import { OnboardingBackground } from '@/components/onboarding-background'
-import { OnboardingCloud } from '@/components/onboarding-cloud'
 import { markOnboardingComplete } from '@/lib/onboarding-state'
 
-const { width, height } = Dimensions.get('window')
+function WelcomePoster() {
+	return (
+		<Image
+			source={require('../assets/images/welcome-video-poster.jpg')}
+			style={StyleSheet.absoluteFill}
+			contentFit="cover"
+			pointerEvents="none"
+			accessible={false}
+		/>
+	)
+}
 
-function CardsIllustration() {
-	const float = useRef(new Animated.Value(0)).current
+function WelcomeVideo() {
+	const [hasFrame, setHasFrame] = useState(false)
+	const player = useVideoPlayer(require('../assets/videos/welcome-landscape.mp4'), (video) => {
+		video.muted = true
+		video.loop = true
+	})
+	const { isPlaying } = useEvent(player, 'playingChange', { isPlaying: player.playing })
 
 	useEffect(() => {
-		Animated.loop(
-			Animated.sequence([
-				Animated.timing(float, {
-					toValue: -10,
-					duration: 2400,
-					useNativeDriver: true
-				}),
-				Animated.timing(float, {
-					toValue: 0,
-					duration: 2400,
-					useNativeDriver: true
-				})
-			])
-		).start()
-	}, [float])
-
-	const SIDE_CARD_W = width * 0.32
-	const SIDE_CARD_H = SIDE_CARD_W * 1.18
-	const BACK_CARD_W = width * 0.6
-	const BACK_CARD_H = BACK_CARD_W * 0.8
-	const FRONT_CARD_W = width * 0.46
-	const FRONT_CARD_H = FRONT_CARD_W * 1.08
+		player.play()
+		const subscription = AppState.addEventListener('change', (state) => {
+			if (state === 'active') player.play()
+		})
+		return () => subscription.remove()
+	}, [player])
 
 	return (
-		<View style={styles.cardsWrap}>
-			<View
-				style={[
-					styles.peekCard,
-					{
-						left: -SIDE_CARD_W * 0.62,
-						width: SIDE_CARD_W,
-						height: SIDE_CARD_H,
-						transform: [{ rotate: '-8deg' }]
-					}
-				]}
-			>
-				<Ionicons name="heart" size={SIDE_CARD_W * 0.38} color="rgba(140,200,182,0.50)" />
-			</View>
-
-			<View
-				style={[
-					styles.peekCard,
-					{
-						right: -SIDE_CARD_W * 0.6,
-						top: -height * 0.015,
-						width: SIDE_CARD_W,
-						height: SIDE_CARD_H,
-						transform: [{ rotate: '9deg' }]
-					}
-				]}
-			>
-				<Ionicons name="heart" size={SIDE_CARD_W * 0.38} color="rgba(140,200,182,0.50)" />
-			</View>
-
-			<View
-				style={[
-					styles.glassCard,
-					{
-						width: BACK_CARD_W,
-						height: BACK_CARD_H,
-						borderRadius: 34,
-						transform: [{ rotate: '-6deg' }, { translateY: BACK_CARD_H * 0.28 }]
-					}
-				]}
-			>
-				<Ionicons name="heart" size={BACK_CARD_W * 0.34} color="rgba(140,200,182,0.60)" />
-			</View>
-
-			<Animated.View
-				style={[
-					styles.glassCard,
-					styles.frontCardExtra,
-					{
-						width: FRONT_CARD_W,
-						height: FRONT_CARD_H,
-						borderRadius: 30,
-						transform: [
-							{ rotate: '5deg' },
-							{ translateX: FRONT_CARD_W * 0.08 },
-							{ translateY: -FRONT_CARD_H * 0.22 },
-							{ translateY: float }
-						]
-					}
-				]}
-			>
-				<OnboardingCloud size={FRONT_CARD_W * 0.84} />
-			</Animated.View>
+		<View
+			style={StyleSheet.absoluteFill}
+			pointerEvents="none"
+			accessibilityElementsHidden
+			importantForAccessibility="no-hide-descendants"
+		>
+			<VideoView
+				player={player}
+				style={styles.video}
+				contentFit="cover"
+				surfaceType="textureView"
+				nativeControls={false}
+				playsInline
+				onFirstFrameRender={() => setHasFrame(true)}
+			/>
+			{!hasFrame && !isPlaying && <WelcomePoster />}
 		</View>
 	)
 }
 
 export default function OnboardingScreen() {
 	const insets = useSafeAreaInsets()
-	const fadeIn = useRef(new Animated.Value(0)).current
-	const slideUp = useRef(new Animated.Value(26)).current
+	const [segment] = useSegments()
+	const reduceMotion = useReducedMotion()
+	const [fadeIn] = useState(() => new Animated.Value(reduceMotion ? 1 : 0))
+	const [slideUp] = useState(() => new Animated.Value(reduceMotion ? 0 : 26))
 
 	useEffect(() => {
-		Animated.parallel([
-			Animated.timing(fadeIn, { toValue: 1, duration: 600, useNativeDriver: true }),
-			Animated.timing(slideUp, { toValue: 0, duration: 600, useNativeDriver: true })
-		]).start()
-	}, [fadeIn, slideUp])
+		if (reduceMotion) return
+
+		const useNativeDriver = Platform.OS !== 'web'
+		const animation = Animated.parallel([
+			Animated.timing(fadeIn, { toValue: 1, duration: 600, useNativeDriver }),
+			Animated.timing(slideUp, { toValue: 0, duration: 600, useNativeDriver })
+		])
+		animation.start()
+		return () => animation.stop()
+	}, [fadeIn, slideUp, reduceMotion])
 
 	const handleStart = () => {
 		Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium)
@@ -131,23 +92,28 @@ export default function OnboardingScreen() {
 		} catch (e) {
 			console.warn('Failed to mark onboarding complete:', e)
 		}
-		router.replace('/(tabs)')
+		router.replace('/dashboard')
 	}
 
 	return (
-		<View style={[styles.root, { paddingTop: insets.top }]}>
-			<OnboardingBackground />
-
-			<Animated.View style={[styles.textSection, { opacity: fadeIn, transform: [{ translateY: slideUp }] }]}>
-				<Text style={styles.title}>{'Take a moment.\nYou\u2019re in a calm space.'}</Text>
-				<Text style={styles.subtitle}>
-					{'This app helps you explore your\nemotions, notice patterns, and feel\nsupported every day.'}
-				</Text>
-			</Animated.View>
-
-			<Animated.View style={[styles.illustrationSection, { opacity: fadeIn }]}>
-				<CardsIllustration />
-			</Animated.View>
+		<View style={styles.root}>
+			<View style={styles.hero}>
+				{segment === undefined ? <WelcomeVideo /> : <WelcomePoster />}
+				<View style={[styles.textSection, { paddingTop: insets.top + 24 }]}>
+					<LinearGradient
+						colors={['rgba(238,250,245,0.54)', 'rgba(238,250,245,0.44)', 'rgba(238,250,245,0)']}
+						locations={[0, 0.8, 1]}
+						style={[StyleSheet.absoluteFill, styles.textScrim]}
+						pointerEvents="none"
+					/>
+					<Animated.View style={{ opacity: fadeIn, transform: [{ translateY: slideUp }] }}>
+						<Text style={styles.title}>{'Take a moment.\nYou\u2019re in a calm space.'}</Text>
+						<Text style={styles.subtitle}>
+							{'This app helps you explore your\nemotions, notice patterns, and feel\nsupported every day.'}
+						</Text>
+					</Animated.View>
+				</View>
+			</View>
 
 			<View style={[styles.bottomSection, { paddingBottom: Math.max(insets.bottom + 8, 20) }]}>
 				<Pressable
@@ -180,10 +146,20 @@ const styles = createCompactStyles({
 		flex: 1,
 		backgroundColor: '#eefaf5'
 	},
+	hero: {
+		flex: 1,
+		overflow: 'hidden'
+	},
+	video: {
+		width: '100%' as const,
+		height: '100%' as const
+	},
 	textSection: {
-		paddingTop: height * 0.045,
 		paddingHorizontal: 28,
-		alignItems: 'center'
+		alignItems: 'center' as const
+	},
+	textScrim: {
+		bottom: -32
 	},
 	title: {
 		textAlign: 'center',
@@ -201,48 +177,8 @@ const styles = createCompactStyles({
 		color: '#2e5545',
 		lineHeight: 25
 	},
-	illustrationSection: {
-		flex: 1,
-		alignItems: 'center',
-		justifyContent: 'center',
-		overflow: 'hidden'
-	},
-	cardsWrap: {
-		width: width,
-		height: height * 0.44,
-		alignItems: 'center',
-		justifyContent: 'center'
-	},
-	peekCard: {
-		position: 'absolute',
-		backgroundColor: 'rgba(255,255,255,0.20)',
-		borderWidth: 1,
-		borderColor: 'rgba(255,255,255,0.40)',
-		alignItems: 'center',
-		justifyContent: 'center',
-		borderRadius: 28
-	},
-	glassCard: {
-		position: 'absolute',
-		backgroundColor: 'rgba(255,255,255,0.30)',
-		borderWidth: 1.2,
-		borderColor: 'rgba(255,255,255,0.55)',
-		alignItems: 'center',
-		justifyContent: 'center',
-		shadowColor: 'rgba(30,100,70,0.15)',
-		shadowOffset: { width: 0, height: 10 },
-		shadowOpacity: 1,
-		shadowRadius: 22,
-		elevation: 7
-	},
-	frontCardExtra: {
-		backgroundColor: 'rgba(212,245,230,0.78)',
-		borderColor: 'rgba(255,255,255,0.82)',
-		shadowOffset: { width: 0, height: 16 },
-		shadowRadius: 30,
-		elevation: 14
-	},
 	bottomSection: {
+		marginTop: -16,
 		backgroundColor: '#ffffff',
 		borderTopLeftRadius: 28,
 		borderTopRightRadius: 28,
@@ -309,4 +245,4 @@ const styles = createCompactStyles({
 		textDecorationColor: '#a0a0a0',
 		fontWeight: '400'
 	}
-})
+} satisfies Record<string, TextStyle | ViewStyle>)

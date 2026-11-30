@@ -3,9 +3,9 @@ import { View, Text, StyleSheet, ScrollView, Pressable, Image, Alert } from 'rea
 import { SafeAreaView } from 'react-native-safe-area-context'
 import { router } from 'expo-router'
 import { Ionicons } from '@expo/vector-icons'
-import { brand, shadows } from '@/constants/brand'
+import { workspaceColors as colors, workspaceHeading, workspaceShadows as shadows } from '@/constants/workspace-theme'
 import { useAppContext } from '@/context/AppContext'
-import { OnboardingBackground } from '@/components/onboarding-background'
+import { WorkspaceBackdrop } from '@/components/workspace-appearance'
 import { HeaderNavButton } from '@/components/header-nav-button'
 
 interface Room {
@@ -36,7 +36,7 @@ const STUDY_ROOMS: Room[] = [
 	},
 	{
 		id: 'r3',
-		name: 'UPSC & Civil Services Hall',
+		name: 'GCSE Revision Room',
 		tag: 'Exam Focused',
 		onlineCount: 65,
 		icon: 'school-outline',
@@ -73,7 +73,7 @@ const MENTOR_POSTS = [
 	{
 		id: 'm2',
 		author: 'Sarah Lin, AIR 4',
-		badge: 'UPSC Topper & Coach',
+		badge: 'Revision Coach',
 		time: '5h ago',
 		content:
 			'The syllabus is finite, but panic is infinite. Break your remaining chapters into 25-minute bites and let Nuclear Mode guard your gate.',
@@ -93,9 +93,9 @@ export default function CommunityScreen() {
 
 	return (
 		<SafeAreaView style={styles.container}>
-			<OnboardingBackground />
+			<WorkspaceBackdrop />
 			<View style={styles.header}>
-				<HeaderNavButton icon="arrow-back" fallbackHref="/(tabs)" />
+				<HeaderNavButton icon="arrow-back" fallbackHref="/dashboard" />
 				<Text style={styles.headerTitle}>Study Rooms & Community</Text>
 				<View style={styles.liveIndicatorPill}>
 					<View style={styles.liveGreenPulse} />
@@ -143,7 +143,7 @@ export default function CommunityScreen() {
 							<Pressable key={room.id} style={styles.roomCard} onPress={() => handleEnterRoom(room)}>
 								<View style={styles.roomTopRow}>
 									<View style={styles.roomIcon}>
-										<Ionicons name={room.icon} size={22} color={brand.colors.primary} />
+										<Ionicons name={room.icon} size={22} color={colors.primary} />
 									</View>
 									<View style={styles.roomInfo}>
 										<Text style={styles.roomTitle}>{room.name}</Text>
@@ -208,14 +208,14 @@ export default function CommunityScreen() {
 								<Ionicons
 									name={liveRoomMuted ? 'mic-off-outline' : 'mic-outline'}
 									size={20}
-									color={brand.colors.ink}
+									color={colors.ink}
 								/>
 							</Pressable>
 							<Pressable
 								style={styles.cheerBtn}
 								onPress={() => Alert.alert('High Five Sent', 'You sent focus encouragement to the room!')}
 							>
-								<Ionicons name="sparkles" size={16} color={brand.colors.ink} />
+								<Ionicons name="sparkles" size={16} color={colors.ink} />
 								<Text style={styles.cheerBtnText}>Send Motivation 🙌</Text>
 							</Pressable>
 							<Pressable style={styles.leaveRoomBtn} onPress={() => setActiveSection('rooms')}>
@@ -239,7 +239,7 @@ export default function CommunityScreen() {
 										<Text style={styles.rankAvatarText}>{usr.avatar}</Text>
 									</View>
 									<View style={styles.rankUserInfo}>
-										<Text style={[styles.rankUserName, isUser && { color: brand.colors.primary }]}>
+										<Text style={[styles.rankUserName, isUser && { color: colors.primary }]}>
 											{usr.name}
 										</Text>
 										<Text style={styles.rankUserMeta}>🔥 {usr.streak}d streak • {usr.xp} XP</Text>
@@ -258,7 +258,7 @@ export default function CommunityScreen() {
 							<View key={post.id} style={styles.postCard}>
 								<View style={styles.postAuthorRow}>
 									<View style={styles.postAvatar}>
-										<Ionicons name="school" size={18} color={brand.colors.primary} />
+										<Ionicons name="school" size={18} color={colors.primary} />
 									</View>
 									<View style={styles.postAuthorInfo}>
 										<Text style={styles.postAuthorName}>{post.author}</Text>
@@ -273,7 +273,7 @@ export default function CommunityScreen() {
 										style={styles.likeBtn}
 										onPress={() => Alert.alert('Liked', 'Post saved to your bookmarks.')}
 									>
-										<Ionicons name="heart-outline" size={16} color={brand.colors.inkSoft} />
+										<Ionicons name="heart-outline" size={16} color={colors.inkSoft} />
 										<Text style={styles.likeCount}>{post.likes} Scholars</Text>
 									</Pressable>
 								</View>
@@ -289,7 +289,7 @@ export default function CommunityScreen() {
 const styles = StyleSheet.create({
 	container: {
 		flex: 1,
-		backgroundColor: brand.colors.canvas
+		backgroundColor: colors.canvas
 	},
 	header: {
 		flexDirection: 'row',
@@ -300,17 +300,17 @@ const styles = StyleSheet.create({
 		paddingBottom: 10
 	},
 	headerTitle: {
-		fontSize: 18,
-		fontWeight: '800',
-		color: brand.colors.ink
+		...workspaceHeading,
+		fontSize: 26,
+		lineHeight: 32
 	},
 	liveIndicatorPill: {
 		flexDirection: 'row',
 		alignItems: 'center',
 		gap: 6,
-		backgroundColor: brand.colors.surface,
+		backgroundColor: colors.surface,
 		borderWidth: 1,
-		borderColor: brand.colors.border,
+		borderColor: colors.border,
 		paddingHorizontal: 10,
 		paddingVertical: 5,
 		borderRadius: 999
@@ -319,18 +319,18 @@ const styles = StyleSheet.create({
 		width: 8,
 		height: 8,
 		borderRadius: 4,
-		backgroundColor: brand.colors.primary
+		backgroundColor: colors.surfaceRaised
 	},
 	liveIndicatorText: {
 		fontSize: 11,
 		fontWeight: '800',
-		color: brand.colors.ink
+		color: colors.ink
 	},
 	segmentedRow: {
 		flexDirection: 'row',
 		marginHorizontal: 20,
 		marginVertical: 10,
-		backgroundColor: brand.colors.surfaceSoft,
+		backgroundColor: colors.surfaceSoft,
 		borderRadius: 999,
 		padding: 4
 	},
@@ -341,16 +341,16 @@ const styles = StyleSheet.create({
 		alignItems: 'center'
 	},
 	segmentBtnActive: {
-		backgroundColor: brand.colors.surface,
+		backgroundColor: colors.surface,
 		...shadows.soft
 	},
 	segmentText: {
 		fontSize: 12,
 		fontWeight: '700',
-		color: brand.colors.inkSoft
+		color: colors.inkSoft
 	},
 	segmentTextActive: {
-		color: brand.colors.ink
+		color: colors.ink
 	},
 	scrollContent: {
 		paddingHorizontal: 20,
@@ -361,17 +361,17 @@ const styles = StyleSheet.create({
 	sectionHeading: {
 		fontSize: 14,
 		fontWeight: '800',
-		color: brand.colors.ink,
+		color: colors.ink,
 		marginBottom: 4
 	},
 	roomsList: {
 		gap: 12
 	},
 	roomCard: {
-		backgroundColor: brand.colors.surface,
+		backgroundColor: colors.surface,
 		borderRadius: 20,
 		borderWidth: 1,
-		borderColor: brand.colors.border,
+		borderColor: colors.border,
 		padding: 16,
 		...shadows.soft
 	},
@@ -385,7 +385,7 @@ const styles = StyleSheet.create({
 		width: 44,
 		height: 44,
 		borderRadius: 14,
-		backgroundColor: brand.colors.surfaceSoft,
+		backgroundColor: colors.surfaceSoft,
 		alignItems: 'center',
 		justifyContent: 'center'
 	},
@@ -395,7 +395,7 @@ const styles = StyleSheet.create({
 	roomTitle: {
 		fontSize: 15,
 		fontWeight: '800',
-		color: brand.colors.ink
+		color: colors.ink
 	},
 	roomTagRow: {
 		flexDirection: 'row',
@@ -404,7 +404,7 @@ const styles = StyleSheet.create({
 		marginTop: 3
 	},
 	roomTagBadge: {
-		backgroundColor: brand.colors.canvas,
+		backgroundColor: colors.canvas,
 		paddingHorizontal: 8,
 		paddingVertical: 2,
 		borderRadius: 6
@@ -412,14 +412,14 @@ const styles = StyleSheet.create({
 	roomTagText: {
 		fontSize: 10,
 		fontWeight: '800',
-		color: brand.colors.primary
+		color: colors.primary
 	},
 	roomCount: {
 		fontSize: 11,
-		color: brand.colors.inkSoft
+		color: colors.inkSoft
 	},
 	joinBtn: {
-		backgroundColor: brand.colors.primary,
+		backgroundColor: colors.surfaceRaised,
 		paddingHorizontal: 14,
 		paddingVertical: 8,
 		borderRadius: 12
@@ -427,21 +427,21 @@ const styles = StyleSheet.create({
 	joinBtnText: {
 		fontSize: 12,
 		fontWeight: '800',
-		color: brand.colors.ink
+		color: colors.ink
 	},
 	roomDesc: {
 		fontSize: 12,
 		lineHeight: 18,
-		color: brand.colors.inkSoft
+		color: colors.inkSoft
 	},
 	liveRoomView: {
 		gap: 14
 	},
 	liveHeaderCard: {
-		backgroundColor: brand.colors.surface,
+		backgroundColor: colors.surface,
 		borderRadius: 20,
 		borderWidth: 1,
-		borderColor: brand.colors.border,
+		borderColor: colors.border,
 		padding: 16,
 		...shadows.soft
 	},
@@ -455,16 +455,16 @@ const styles = StyleSheet.create({
 		width: 8,
 		height: 8,
 		borderRadius: 4,
-		backgroundColor: brand.colors.primary
+		backgroundColor: colors.primary
 	},
 	liveRoomTitle: {
 		fontSize: 16,
 		fontWeight: '900',
-		color: brand.colors.ink
+		color: colors.ink
 	},
 	liveRoomSubtitle: {
 		fontSize: 12,
-		color: brand.colors.inkSoft
+		color: colors.inkSoft
 	},
 	avatarGrid: {
 		flexDirection: 'row',
@@ -474,45 +474,45 @@ const styles = StyleSheet.create({
 	},
 	coFocusUser: {
 		width: '30%',
-		backgroundColor: brand.colors.surface,
+		backgroundColor: colors.surface,
 		borderRadius: 16,
 		borderWidth: 1,
-		borderColor: brand.colors.border,
+		borderColor: colors.border,
 		padding: 12,
 		alignItems: 'center'
 	},
 	coFocusUserActive: {
-		borderColor: brand.colors.primary,
-		backgroundColor: 'rgba(45, 190, 142, 0.08)'
+		borderColor: colors.primary,
+		backgroundColor: colors.surfaceSoft
 	},
 	coFocusAvatar: {
 		width: 44,
 		height: 44,
 		borderRadius: 22,
-		backgroundColor: brand.colors.surfaceSoft,
+		backgroundColor: colors.surfaceSoft,
 		alignItems: 'center',
 		justifyContent: 'center',
 		marginBottom: 6
 	},
 	coFocusAvatarActive: {
-		backgroundColor: brand.colors.primary
+		backgroundColor: colors.surfaceRaised
 	},
 	coFocusAvatarText: {
 		fontSize: 14,
 		fontWeight: '800',
-		color: brand.colors.primary
+		color: colors.primary
 	},
 	coFocusAvatarTextActive: {
-		color: brand.colors.ink
+		color: colors.ink
 	},
 	coFocusName: {
 		fontSize: 11,
 		fontWeight: '700',
-		color: brand.colors.ink,
+		color: colors.ink,
 		marginBottom: 4
 	},
 	coFocusTimerPill: {
-		backgroundColor: brand.colors.canvas,
+		backgroundColor: colors.canvas,
 		paddingHorizontal: 8,
 		paddingVertical: 2,
 		borderRadius: 6
@@ -520,16 +520,16 @@ const styles = StyleSheet.create({
 	coFocusTimerText: {
 		fontSize: 10,
 		fontWeight: '800',
-		color: brand.colors.inkSoft
+		color: colors.inkSoft
 	},
 	roomControlBar: {
 		flexDirection: 'row',
 		alignItems: 'center',
 		gap: 10,
-		backgroundColor: brand.colors.surface,
+		backgroundColor: colors.surface,
 		borderRadius: 20,
 		borderWidth: 1,
-		borderColor: brand.colors.border,
+		borderColor: colors.border,
 		padding: 12,
 		...shadows.soft
 	},
@@ -537,12 +537,12 @@ const styles = StyleSheet.create({
 		width: 44,
 		height: 44,
 		borderRadius: 14,
-		backgroundColor: brand.colors.surfaceSoft,
+		backgroundColor: colors.surfaceSoft,
 		alignItems: 'center',
 		justifyContent: 'center'
 	},
 	controlIconBtnActive: {
-		backgroundColor: brand.colors.primarySoft
+		backgroundColor: colors.primarySoft
 	},
 	cheerBtn: {
 		flex: 1,
@@ -550,14 +550,14 @@ const styles = StyleSheet.create({
 		alignItems: 'center',
 		justifyContent: 'center',
 		gap: 6,
-		backgroundColor: brand.colors.primary,
+		backgroundColor: colors.surfaceRaised,
 		borderRadius: 14,
 		paddingVertical: 12
 	},
 	cheerBtnText: {
 		fontSize: 13,
 		fontWeight: '800',
-		color: brand.colors.ink
+		color: colors.ink
 	},
 	leaveRoomBtn: {
 		paddingHorizontal: 12,
@@ -566,7 +566,7 @@ const styles = StyleSheet.create({
 	leaveRoomText: {
 		fontSize: 13,
 		fontWeight: '700',
-		color: '#e74c3c'
+		color: colors.danger
 	},
 	leaderboardSection: {
 		gap: 10
@@ -575,16 +575,16 @@ const styles = StyleSheet.create({
 		flexDirection: 'row',
 		alignItems: 'center',
 		gap: 12,
-		backgroundColor: brand.colors.surface,
+		backgroundColor: colors.surface,
 		borderRadius: 16,
 		borderWidth: 1,
-		borderColor: brand.colors.border,
+		borderColor: colors.border,
 		padding: 14,
 		...shadows.soft
 	},
 	rankRowMe: {
-		borderColor: brand.colors.primary,
-		backgroundColor: 'rgba(45, 190, 142, 0.08)'
+		borderColor: colors.primary,
+		backgroundColor: colors.surfaceSoft
 	},
 	rankBadgeNumber: {
 		width: 32
@@ -592,20 +592,20 @@ const styles = StyleSheet.create({
 	rankNumText: {
 		fontSize: 14,
 		fontWeight: '900',
-		color: brand.colors.inkSoft
+		color: colors.inkSoft
 	},
 	rankAvatar: {
 		width: 38,
 		height: 38,
 		borderRadius: 19,
-		backgroundColor: brand.colors.surfaceSoft,
+		backgroundColor: colors.surfaceSoft,
 		alignItems: 'center',
 		justifyContent: 'center'
 	},
 	rankAvatarText: {
 		fontSize: 12,
 		fontWeight: '800',
-		color: brand.colors.ink
+		color: colors.ink
 	},
 	rankUserInfo: {
 		flex: 1
@@ -613,26 +613,26 @@ const styles = StyleSheet.create({
 	rankUserName: {
 		fontSize: 14,
 		fontWeight: '800',
-		color: brand.colors.ink
+		color: colors.ink
 	},
 	rankUserMeta: {
 		fontSize: 11,
-		color: brand.colors.inkSoft,
+		color: colors.inkSoft,
 		marginTop: 2
 	},
 	rankUserHours: {
 		fontSize: 16,
 		fontWeight: '900',
-		color: brand.colors.ink
+		color: colors.ink
 	},
 	feedSection: {
 		gap: 12
 	},
 	postCard: {
-		backgroundColor: brand.colors.surface,
+		backgroundColor: colors.surface,
 		borderRadius: 20,
 		borderWidth: 1,
-		borderColor: brand.colors.border,
+		borderColor: colors.border,
 		padding: 16,
 		...shadows.soft
 	},
@@ -646,7 +646,7 @@ const styles = StyleSheet.create({
 		width: 38,
 		height: 38,
 		borderRadius: 19,
-		backgroundColor: brand.colors.surfaceSoft,
+		backgroundColor: colors.surfaceSoft,
 		alignItems: 'center',
 		justifyContent: 'center'
 	},
@@ -656,22 +656,22 @@ const styles = StyleSheet.create({
 	postAuthorName: {
 		fontSize: 14,
 		fontWeight: '800',
-		color: brand.colors.ink
+		color: colors.ink
 	},
 	postAuthorBadge: {
 		fontSize: 11,
-		color: brand.colors.primary,
+		color: colors.primary,
 		marginTop: 1
 	},
 	postContent: {
 		fontSize: 13,
 		lineHeight: 20,
-		color: brand.colors.ink,
+		color: colors.ink,
 		marginBottom: 12
 	},
 	postActions: {
 		borderTopWidth: 1,
-		borderTopColor: brand.colors.border,
+		borderTopColor: colors.border,
 		paddingTop: 8
 	},
 	likeBtn: {
@@ -681,7 +681,7 @@ const styles = StyleSheet.create({
 	},
 	likeCount: {
 		fontSize: 12,
-		color: brand.colors.inkSoft,
+		color: colors.inkSoft,
 		fontWeight: '600'
 	}
 })

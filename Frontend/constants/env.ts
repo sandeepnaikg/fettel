@@ -1,3 +1,5 @@
+import appConfig from '../app.json'
+
 export interface AppEnvironment {
 	isProduction: boolean
 	appVersion: string
@@ -13,7 +15,7 @@ export interface AppEnvironment {
 
 export const ENV: AppEnvironment = {
 	isProduction: !__DEV__,
-	appVersion: '1.1.0',
+	appVersion: appConfig.expo.version,
 	buildNumber: '11',
 	apiBaseUrl: process.env.EXPO_PUBLIC_API_URL || 'https://api.sagemode.app/v1',
 	supportEmail: 'support@sagemode.app',

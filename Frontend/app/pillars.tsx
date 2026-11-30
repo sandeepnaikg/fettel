@@ -1,13 +1,15 @@
-import React, { useEffect, useRef, useState } from 'react'
-import { createCompactStyles } from '@/constants/compact'
-import { Animated, Image, Pressable, Text, View, useWindowDimensions } from 'react-native'
+import React, { useCallback, useEffect, useRef, useState, type ComponentRef } from 'react'
+import { FlatList, Platform, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions, type FlatListProps } from 'react-native'
+import { SafeAreaView } from 'react-native-safe-area-context'
 import { Ionicons } from '@expo/vector-icons'
-import { router } from 'expo-router'
+import { Image } from 'expo-image'
+import { LinearGradient } from 'expo-linear-gradient'
+import { router, usePathname } from 'expo-router'
 import { StatusBar } from 'expo-status-bar'
 import * as Haptics from 'expo-haptics'
-import { useSafeAreaInsets } from 'react-native-safe-area-context'
+import { useReducedMotion } from 'react-native-reanimated'
 
-import { OnboardingBackground } from '@/components/onboarding-background'
+import { OnboardingNav } from '@/components/onboarding-nav'
 
 const REFLECTIONS = [
 	{
@@ -60,358 +62,301 @@ const REFLECTIONS = [
 	}
 ] as const
 
-const AVATAR = require('../assets/images/avatar.png')
-
+const avatar = require('../assets/images/avatar.png')
+const reflectionInterval = 5_000
+const viewability = { itemVisiblePercentThreshold: 55 }
 type Reflection = (typeof REFLECTIONS)[number]
 
-function ReflectionCard({ reflection, width, height }: { reflection: Reflection; width: number; height: number }) {
-	return (
-		<View style={[styles.card, { width, height }]}>
-			<View style={styles.authorRow}>
-				<Image source={AVATAR} style={styles.avatar} resizeMode="cover" />
-				<View style={styles.authorMeta}>
-					<Text style={styles.authorName}>{reflection.author}</Text>
-					<Text style={styles.authorRole}>{reflection.role}</Text>
-				</View>
-			</View>
-
-			<View>
-				<Text style={styles.question}>{reflection.question}</Text>
-				<Text style={styles.meta}>{reflection.meta}</Text>
-			</View>
-
-			<View style={styles.tagRow}>
-				{reflection.tags.map((tag) => (
-					<View key={tag} style={styles.tag}>
-						<Text style={styles.tagText}>{tag}</Text>
-					</View>
-				))}
-			</View>
-		</View>
-	)
-}
-
 export default function PillarsScreen() {
-	const insets = useSafeAreaInsets()
-	const { width, height } = useWindowDimensions()
+	const pathname = usePathname()
+	const { width } = useWindowDimensions()
+	const cardWidth = width > 40 ? Math.min(width - 40, 480) : 350
 	const [activeIndex, setActiveIndex] = useState(0)
+	const [isDragging, setIsDragging] = useState(false)
+	const list = useRef<ComponentRef<typeof FlatList<Reflection>>>(null)
+	const reduceMotion = useReducedMotion()
 
-	const cardWidth = Math.min(width - 52, 620)
-	const cardHeight = Math.min(Math.max(height * 0.43, 372), 428)
+	const onViewableItemsChanged = useCallback<NonNullable<FlatListProps<Reflection>['onViewableItemsChanged']>>(({ viewableItems }) => {
+		const index = viewableItems[0]?.index
+		if (index != null) setActiveIndex(index)
+	}, [])
 
-	const translateX = useRef(new Animated.Value(0)).current
-	const opacity = useRef(new Animated.Value(1)).current
-	const scale = useRef(new Animated.Value(1)).current
-	const directionRef = useRef<1 | -1>(1)
-	const animatingRef = useRef(false)
+	const showReflection = useCallback((current: number, direction: -1 | 1) => {
+		const index = (current + direction + REFLECTIONS.length) % REFLECTIONS.length
+		list.current?.scrollToOffset({
+			offset: index * cardWidth,
+			animated: !reduceMotion && Math.abs(index - current) === 1
+		})
+		setActiveIndex(index)
+	}, [cardWidth, reduceMotion])
 
 	useEffect(() => {
-		const timer = setInterval(() => {
-			if (animatingRef.current) {
-				return
-			}
+		if (pathname !== '/pillars' || isDragging) return
 
-			const direction = directionRef.current
-			animatingRef.current = true
+		const timer = setTimeout(() => showReflection(activeIndex, 1), reflectionInterval)
+		return () => clearTimeout(timer)
+	}, [activeIndex, isDragging, pathname, showReflection])
 
-			Animated.parallel([
-				Animated.timing(translateX, {
-					toValue: direction * (cardWidth * 0.22),
-					duration: 360,
-					useNativeDriver: true
-				}),
-				Animated.timing(opacity, {
-					toValue: 0,
-					duration: 300,
-					useNativeDriver: true
-				}),
-				Animated.timing(scale, {
-					toValue: 0.965,
-					duration: 360,
-					useNativeDriver: true
-				})
-			]).start(() => {
-				setActiveIndex((previous) => (previous + 1) % REFLECTIONS.length)
-				translateX.setValue(-direction * (cardWidth * 0.22))
-				opacity.setValue(0)
-				scale.setValue(0.965)
-
-				Animated.parallel([
-					Animated.spring(translateX, {
-						toValue: 0,
-						friction: 8,
-						tension: 84,
-						useNativeDriver: true
-					}),
-					Animated.timing(opacity, {
-						toValue: 1,
-						duration: 260,
-						useNativeDriver: true
-					}),
-					Animated.spring(scale, {
-						toValue: 1,
-						friction: 8,
-						tension: 84,
-						useNativeDriver: true
-					})
-				]).start(() => {
-					directionRef.current = direction === 1 ? -1 : 1
-					animatingRef.current = false
-				})
-			})
-		}, 2600)
-
-		return () => clearInterval(timer)
-	}, [cardWidth, opacity, scale, translateX])
+	const browse = (direction: -1 | 1) => {
+		void Haptics.selectionAsync().catch(() => {})
+		showReflection(activeIndex, direction)
+	}
 
 	const handleContinue = () => {
-		Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium)
+		void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium).catch(() => {})
 		router.push('/carousel')
 	}
 
 	return (
 		<View style={styles.root}>
-			<StatusBar style="dark" />
-			<OnboardingBackground />
+			<Image
+				source={require('../assets/images/reflections-landscape.jpg')}
+				style={StyleSheet.absoluteFill}
+				contentFit="cover"
+				contentPosition={{ left: '50%', top: '36%' }}
+				pointerEvents="none"
+				accessible={false}
+			/>
+			<LinearGradient
+				colors={['rgba(16,10,39,0.55)', 'rgba(16,10,39,0.12)', 'rgba(10,12,35,0.50)']}
+				locations={[0, 0.43, 1]}
+				style={StyleSheet.absoluteFill}
+				pointerEvents="none"
+			/>
+			<StatusBar style="light" />
 
-			<View
-				style={[
-					styles.content,
-					{
-						paddingTop: insets.top + 10,
-						paddingBottom: Math.max(insets.bottom + 24, 30)
-					}
-				]}
-			>
-				<View style={styles.topRow}>
-					<Pressable onPress={() => router.back()} style={styles.backButton}>
-						<Ionicons name="arrow-back" size={24} color="#222222" />
-					</Pressable>
-				</View>
+			<SafeAreaView style={styles.fill}>
+				<ScrollView
+					contentContainerStyle={styles.scrollContent}
+					showsVerticalScrollIndicator={false}
+					alwaysBounceVertical={false}
+					overScrollMode="never"
+				>
+					<View style={styles.content}>
+						<OnboardingNav backHref="/manifestation" />
+						<Text accessibilityRole="header" style={styles.title}>Reflections</Text>
+						<Text style={styles.subtitle}>Explore thoughts from the community.</Text>
 
-				<View style={styles.header}>
-					<Text style={styles.title}>Reflections</Text>
-					<Text style={styles.subtitle}>Explore thoughts from the community</Text>
-				</View>
+						<View style={styles.bottom}>
+							<FlatList
+								ref={list}
+								data={REFLECTIONS}
+								keyExtractor={(item) => item.id}
+								horizontal
+								pagingEnabled
+								showsHorizontalScrollIndicator={false}
+								viewabilityConfig={viewability}
+								onViewableItemsChanged={onViewableItemsChanged}
+								onScrollBeginDrag={() => setIsDragging(true)}
+								onScrollEndDrag={() => setIsDragging(false)}
+								getItemLayout={(_, index) => ({ length: cardWidth, offset: cardWidth * index, index })}
+								style={styles.list}
+								renderItem={({ item: reflection, index }) => (
+									<View
+										style={[styles.card, { width: cardWidth }]}
+										accessibilityElementsHidden={index !== activeIndex}
+										importantForAccessibility={index === activeIndex ? 'auto' : 'no-hide-descendants'}
+										aria-hidden={index !== activeIndex || undefined}
+									>
+										<View style={styles.authorRow}>
+											<Image source={avatar} style={styles.avatar} contentFit="cover" accessible={false} />
+											<View style={styles.authorCopy}>
+												<Text style={styles.author}>{reflection.author}</Text>
+												<Text style={styles.role}>{reflection.role}</Text>
+											</View>
+										</View>
+										<Text style={styles.question}>{reflection.question}</Text>
+										<Text style={styles.meta}>{reflection.meta}</Text>
+										<View style={styles.tags}>
+											{reflection.tags.map((tag) => (
+												<Text key={tag} style={styles.tag}>{tag}</Text>
+											))}
+										</View>
+									</View>
+								)}
+							/>
 
-				<View style={styles.stage}>
-					<View style={[styles.cardAura, { width: cardWidth * 0.82, height: cardHeight * 0.68 }]} />
-					<View style={[styles.stackCard, styles.stackCardBack, { width: cardWidth, height: cardHeight }]} />
-					<View style={[styles.stackCard, styles.stackCardMiddle, { width: cardWidth, height: cardHeight }]} />
+							<View style={styles.pager}>
+								<Pressable
+									accessibilityRole="button"
+									accessibilityLabel="Previous reflection"
+									style={({ pressed }) => [styles.pagerButton, pressed && styles.pressed]}
+									onPress={() => browse(-1)}
+								>
+									<Ionicons name="chevron-back" size={18} color="#fff7f4" />
+								</Pressable>
+								<Text accessibilityLiveRegion="polite" style={styles.pageCount}>
+									{activeIndex + 1} of {REFLECTIONS.length}
+								</Text>
+								<Pressable
+									accessibilityRole="button"
+									accessibilityLabel="Next reflection"
+									style={({ pressed }) => [styles.pagerButton, pressed && styles.pressed]}
+									onPress={() => browse(1)}
+								>
+									<Ionicons name="chevron-forward" size={18} color="#fff7f4" />
+								</Pressable>
+							</View>
 
-					<Animated.View
-						style={[
-							styles.activeCardWrap,
-							{
-								width: cardWidth,
-								height: cardHeight,
-								transform: [{ translateX }, { scale }],
-								opacity
-							}
-						]}
-					>
-						<ReflectionCard reflection={REFLECTIONS[activeIndex]} width={cardWidth} height={cardHeight} />
-					</Animated.View>
-				</View>
-
-				<View style={styles.indicatorRow}>
-					{REFLECTIONS.map((reflection, index) => (
-						<View
-							key={reflection.id}
-							style={[styles.indicator, index === activeIndex && styles.indicatorActive]}
-						/>
-					))}
-				</View>
-
-				<Pressable style={styles.continueButton} onPress={handleContinue}>
-					<Text style={styles.continueButtonText}>Continue</Text>
-				</Pressable>
-			</View>
+							<Pressable
+								accessibilityRole="button"
+								accessibilityLabel="Continue"
+								style={({ pressed }) => [styles.continueButton, pressed && styles.pressed]}
+								onPress={handleContinue}
+							>
+								<Text style={styles.continueText}>Continue</Text>
+								<Ionicons name="arrow-forward" size={19} color="#ffffff" />
+							</Pressable>
+						</View>
+					</View>
+				</ScrollView>
+			</SafeAreaView>
 		</View>
 	)
 }
 
-const styles = createCompactStyles({
+const styles = StyleSheet.create({
 	root: {
 		flex: 1,
-		backgroundColor: '#eefaf5'
+		backgroundColor: '#171638'
+	},
+	fill: {
+		flex: 1
+	},
+	scrollContent: {
+		flexGrow: 1,
+		alignItems: 'center',
+		paddingHorizontal: 20,
+		paddingTop: 10,
+		paddingBottom: 24
 	},
 	content: {
-		flex: 1,
-		paddingHorizontal: 22
-	},
-	topRow: {
-		alignItems: 'flex-start'
-	},
-	backButton: {
-		width: 52,
-		height: 52,
-		borderRadius: 26,
-		alignItems: 'center',
-		justifyContent: 'center',
-		backgroundColor: 'rgba(255,255,255,0.56)',
-		borderWidth: 1,
-		borderColor: 'rgba(255,255,255,0.72)',
-		shadowColor: 'rgba(119, 187, 165, 0.22)',
-		shadowOpacity: 1,
-		shadowRadius: 24,
-		shadowOffset: { width: 0, height: 10 },
-		elevation: 4
-	},
-	header: {
-		alignItems: 'center',
-		marginTop: 24
+		flexGrow: 1,
+		width: '100%',
+		maxWidth: 480
 	},
 	title: {
-		color: '#111111',
+		marginTop: 25,
+		color: '#fff7f4',
+		fontFamily: Platform.select({ android: 'serif', default: 'Georgia' }),
 		fontSize: 44,
 		lineHeight: 48,
-		fontWeight: '800',
-		letterSpacing: -1.4
+		letterSpacing: -0.8
 	},
 	subtitle: {
-		marginTop: 16,
-		color: '#2F3C35',
-		fontSize: 17,
-		lineHeight: 24,
-		textAlign: 'center'
+		marginTop: 6,
+		color: '#f5e5f0',
+		fontSize: 16,
+		lineHeight: 23
 	},
-	stage: {
-		flex: 1,
-		alignItems: 'center',
-		justifyContent: 'center',
-		marginTop: 12,
-		marginBottom: 22
+	bottom: {
+		marginTop: 'auto',
+		paddingTop: 64
 	},
-	cardAura: {
-		position: 'absolute',
-		borderRadius: 999,
-		backgroundColor: 'rgba(147, 232, 206, 0.52)'
-	},
-	stackCard: {
-		position: 'absolute',
-		borderRadius: 38,
-		backgroundColor: 'rgba(255,255,255,0.36)',
-		borderWidth: 1.2,
-		borderColor: 'rgba(255,255,255,0.78)'
-	},
-	stackCardBack: {
-		transform: [{ translateY: 22 }, { scale: 0.93 }, { rotate: '-4deg' }],
-		opacity: 0.46
-	},
-	stackCardMiddle: {
-		transform: [{ translateY: 10 }, { scale: 0.965 }, { rotate: '3deg' }],
-		opacity: 0.68
-	},
-	activeCardWrap: {
-		shadowColor: 'rgba(50, 90, 78, 0.18)',
-		shadowOpacity: 1,
-		shadowRadius: 28,
-		shadowOffset: { width: 0, height: 18 },
-		elevation: 10
+	list: {
+		flexGrow: 0
 	},
 	card: {
-		backgroundColor: 'rgba(255,255,255,0.97)',
-		borderRadius: 38,
-		borderWidth: 1.3,
-		borderColor: 'rgba(255,255,255,0.82)',
-		paddingHorizontal: 24,
-		paddingTop: 24,
-		paddingBottom: 24,
-		justifyContent: 'space-between'
+		backgroundColor: 'rgba(15,16,43,0.78)',
+		borderColor: 'rgba(236,217,255,0.4)',
+		borderWidth: 1,
+		borderRadius: 22,
+		padding: 18,
+		gap: 10
 	},
 	authorRow: {
 		flexDirection: 'row',
-		alignItems: 'center'
+		alignItems: 'center',
+		gap: 10,
+		marginBottom: 3
 	},
 	avatar: {
-		width: 48,
-		height: 48,
-		borderRadius: 24,
-		marginRight: 14
+		width: 38,
+		height: 38,
+		borderRadius: 19
 	},
-	authorMeta: {
-		flex: 1
+	authorCopy: {
+		flex: 1,
+		gap: 2
 	},
-	authorName: {
-		color: '#111111',
-		fontSize: 18,
-		lineHeight: 22,
-		fontWeight: '700'
-	},
-	authorRole: {
-		marginTop: 4,
-		color: '#8A8E97',
+	author: {
+		color: '#fff7f4',
 		fontSize: 15,
-		lineHeight: 20,
-		fontWeight: '500'
+		fontWeight: '800'
+	},
+	role: {
+		color: '#e5d7ed',
+		fontSize: 12,
+		lineHeight: 17
 	},
 	question: {
-		color: '#454C57',
-		fontSize: 31,
-		lineHeight: 36,
-		fontWeight: '800',
-		letterSpacing: -1
+		color: '#fff7f4',
+		fontFamily: Platform.select({ android: 'serif', default: 'Georgia' }),
+		fontSize: 27,
+		lineHeight: 32,
+		letterSpacing: -0.25
 	},
 	meta: {
-		marginTop: 24,
-		color: '#8A8E97',
-		fontSize: 16,
-		lineHeight: 22,
-		fontWeight: '500'
+		color: '#e5d7ed',
+		fontSize: 12,
+		lineHeight: 17
 	},
-	tagRow: {
+	tags: {
 		flexDirection: 'row',
 		flexWrap: 'wrap',
-		gap: 10
+		gap: 6,
+		marginTop: 3
 	},
 	tag: {
-		backgroundColor: 'rgba(186, 235, 214, 0.9)',
+		color: '#f7ebff',
+		fontSize: 12,
+		fontWeight: '600',
+		backgroundColor: 'rgba(213,183,249,0.16)',
 		borderRadius: 999,
-		borderWidth: 1,
-		borderColor: 'rgba(106, 207, 168, 0.36)',
-		paddingHorizontal: 18,
-		paddingVertical: 10
+		paddingHorizontal: 11,
+		paddingVertical: 6
 	},
-	tagText: {
-		color: '#111111',
-		fontSize: 15,
-		lineHeight: 18,
-		fontWeight: '600'
-	},
-	indicatorRow: {
+	pager: {
 		flexDirection: 'row',
 		alignItems: 'center',
 		justifyContent: 'center',
-		gap: 8,
-		marginBottom: 14
+		gap: 14,
+		marginVertical: 10
 	},
-	indicator: {
-		width: 8,
-		aspectRatio: 1,
-		borderRadius: 999,
-		backgroundColor: 'rgba(17,17,17,0.18)'
-	},
-	indicatorActive: {
-		width: 10,
-		backgroundColor: '#111111'
-	},
-	continueButton: {
-		backgroundColor: '#050505',
-		borderRadius: 999,
-		paddingVertical: 20,
+	pagerButton: {
+		width: 44,
+		minHeight: 44,
 		alignItems: 'center',
 		justifyContent: 'center',
-		shadowColor: 'rgba(0,0,0,0.18)',
-		shadowOpacity: 1,
-		shadowRadius: 18,
-		shadowOffset: { width: 0, height: 10 },
-		elevation: 8
+		borderColor: 'rgba(236,217,255,0.33)',
+		borderWidth: 1,
+		borderRadius: 999,
+		backgroundColor: 'rgba(15,16,43,0.66)'
 	},
-	continueButtonText: {
-		color: '#FFFFFF',
-		fontSize: 21,
-		lineHeight: 24,
+	pageCount: {
+		color: '#f4e7f3',
+		fontSize: 13,
+		fontWeight: '700'
+	},
+	continueButton: {
+		backgroundColor: '#0f0f0f',
+		borderColor: 'rgba(255,255,255,0.22)',
+		borderWidth: 1,
+		borderRadius: 999,
+		minHeight: 54,
+		paddingVertical: 12,
+		paddingHorizontal: 16,
+		flexDirection: 'row',
+		alignItems: 'center',
+		justifyContent: 'center',
+		gap: 9
+	},
+	continueText: {
+		color: '#ffffff',
+		fontSize: 16,
 		fontWeight: '800'
+	},
+	pressed: {
+		opacity: 0.8
 	}
 })

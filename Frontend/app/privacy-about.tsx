@@ -3,8 +3,8 @@ import { View, Text, StyleSheet, ScrollView, Pressable, Linking, Alert } from 'r
 import { SafeAreaView } from 'react-native-safe-area-context'
 import { router } from 'expo-router'
 import { Ionicons } from '@expo/vector-icons'
-import { brand, shadows } from '@/constants/brand'
-import { OnboardingBackground } from '@/components/onboarding-background'
+import { workspaceColors as colors, workspaceHeading, workspaceShadows as shadows } from '@/constants/workspace-theme'
+import { WorkspaceBackdrop } from '@/components/workspace-appearance'
 import { HeaderNavButton } from '@/components/header-nav-button'
 
 export default function PrivacyAboutScreen() {
@@ -18,9 +18,9 @@ export default function PrivacyAboutScreen() {
 
 	return (
 		<SafeAreaView style={styles.container}>
-			<OnboardingBackground />
+			<WorkspaceBackdrop />
 			<View style={styles.header}>
-				<HeaderNavButton icon="arrow-back" fallbackHref="/(tabs)" />
+				<HeaderNavButton icon="arrow-back" fallbackHref="/dashboard" />
 				<Text style={styles.headerTitle}>Privacy & About</Text>
 				<View style={{ width: 42 }} />
 			</View>
@@ -57,7 +57,7 @@ export default function PrivacyAboutScreen() {
 					<>
 						<View style={styles.card}>
 							<View style={styles.badgeRow}>
-								<Ionicons name="shield-checkmark" size={18} color={brand.colors.primary} />
+								<Ionicons name="shield-checkmark" size={18} color={colors.primary} />
 								<Text style={styles.badgeText}>LOCAL-FIRST ARCHITECTURE</Text>
 							</View>
 							<Text style={styles.cardHeading}>Zero Unwanted Tracking</Text>
@@ -104,7 +104,7 @@ export default function PrivacyAboutScreen() {
 					<>
 						<View style={styles.aboutHeroCard}>
 							<View style={styles.aboutLogo}>
-								<Ionicons name="sparkles" size={32} color={brand.colors.primary} />
+								<Ionicons name="sparkles" size={32} color={colors.primary} />
 							</View>
 							<Text style={styles.aboutTitle}>Sage Mode</Text>
 							<Text style={styles.aboutVersion}>Version 1.4.2 (Build 204)</Text>
@@ -119,7 +119,7 @@ export default function PrivacyAboutScreen() {
 								Have a bug to report or a feature you would love to see? Our developer team responds to all student inquiries within 24 hours.
 							</Text>
 							<Pressable style={styles.contactBtn} onPress={openEmailSupport}>
-								<Ionicons name="mail-outline" size={18} color={brand.colors.ink} />
+								<Ionicons name="mail-outline" size={18} color={colors.ink} />
 								<Text style={styles.contactBtnText}>support@sagemode.app</Text>
 							</Pressable>
 						</View>
@@ -140,7 +140,7 @@ export default function PrivacyAboutScreen() {
 const styles = StyleSheet.create({
 	container: {
 		flex: 1,
-		backgroundColor: brand.colors.canvas
+		backgroundColor: colors.canvas
 	},
 	header: {
 		flexDirection: 'row',
@@ -151,15 +151,15 @@ const styles = StyleSheet.create({
 		paddingBottom: 10
 	},
 	headerTitle: {
-		fontSize: 18,
-		fontWeight: '800',
-		color: brand.colors.ink
+		...workspaceHeading,
+		fontSize: 26,
+		lineHeight: 32
 	},
 	segmentedRow: {
 		flexDirection: 'row',
 		marginHorizontal: 20,
 		marginVertical: 10,
-		backgroundColor: brand.colors.surfaceSoft,
+		backgroundColor: colors.surfaceSoft,
 		borderRadius: 999,
 		padding: 4
 	},
@@ -170,16 +170,16 @@ const styles = StyleSheet.create({
 		alignItems: 'center'
 	},
 	segmentBtnActive: {
-		backgroundColor: brand.colors.surface,
+		backgroundColor: colors.surface,
 		...shadows.soft
 	},
 	segmentText: {
 		fontSize: 13,
 		fontWeight: '700',
-		color: brand.colors.inkSoft
+		color: colors.inkSoft
 	},
 	segmentTextActive: {
-		color: brand.colors.ink
+		color: colors.ink
 	},
 	scrollContent: {
 		paddingHorizontal: 20,
@@ -188,10 +188,10 @@ const styles = StyleSheet.create({
 		gap: 14
 	},
 	card: {
-		backgroundColor: brand.colors.surface,
+		backgroundColor: colors.surface,
 		borderRadius: 20,
 		borderWidth: 1,
-		borderColor: brand.colors.border,
+		borderColor: colors.border,
 		padding: 18,
 		...shadows.soft
 	},
@@ -204,25 +204,25 @@ const styles = StyleSheet.create({
 	badgeText: {
 		fontSize: 11,
 		fontWeight: '800',
-		color: brand.colors.primary,
+		color: colors.primary,
 		letterSpacing: 1
 	},
 	cardHeading: {
 		fontSize: 16,
 		fontWeight: '800',
-		color: brand.colors.ink,
+		color: colors.ink,
 		marginBottom: 8
 	},
 	bodyText: {
 		fontSize: 13,
 		lineHeight: 20,
-		color: brand.colors.inkSoft
+		color: colors.inkSoft
 	},
 	aboutHeroCard: {
-		backgroundColor: brand.colors.surface,
+		backgroundColor: colors.surface,
 		borderRadius: 24,
 		borderWidth: 1,
-		borderColor: brand.colors.border,
+		borderColor: colors.border,
 		padding: 24,
 		alignItems: 'center',
 		...shadows.soft
@@ -231,7 +231,7 @@ const styles = StyleSheet.create({
 		width: 64,
 		height: 64,
 		borderRadius: 32,
-		backgroundColor: brand.colors.surfaceSoft,
+		backgroundColor: colors.surfaceSoft,
 		alignItems: 'center',
 		justifyContent: 'center',
 		marginBottom: 12
@@ -239,18 +239,18 @@ const styles = StyleSheet.create({
 	aboutTitle: {
 		fontSize: 22,
 		fontWeight: '900',
-		color: brand.colors.ink,
+		color: colors.ink,
 		marginBottom: 4
 	},
 	aboutVersion: {
 		fontSize: 12,
 		fontWeight: '700',
-		color: brand.colors.primary,
+		color: colors.primary,
 		marginBottom: 10
 	},
 	aboutTagline: {
 		fontSize: 13,
-		color: brand.colors.inkSoft,
+		color: colors.inkSoft,
 		textAlign: 'center',
 		lineHeight: 19,
 		maxWidth: 280
@@ -260,7 +260,7 @@ const styles = StyleSheet.create({
 		alignItems: 'center',
 		justifyContent: 'center',
 		gap: 8,
-		backgroundColor: brand.colors.surfaceSoft,
+		backgroundColor: colors.surfaceSoft,
 		borderRadius: 14,
 		paddingVertical: 12,
 		marginTop: 14
@@ -268,6 +268,6 @@ const styles = StyleSheet.create({
 	contactBtnText: {
 		fontSize: 14,
 		fontWeight: '700',
-		color: brand.colors.ink
+		color: colors.ink
 	}
 })

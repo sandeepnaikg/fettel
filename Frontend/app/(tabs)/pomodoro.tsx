@@ -1,22 +1,22 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { createCompactStyles } from '@/constants/compact';
-import { View, Text, ScrollView, Pressable, Switch, TextInput, Alert, Modal, Platform, Linking } from 'react-native';
+import { View, Text, ScrollView, Pressable, Switch, TextInput, Alert, Modal, Platform, Linking, StyleSheet, type TextStyle, type ViewStyle } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
 import Svg, { Circle } from 'react-native-svg';
+import { LinearGradient } from 'expo-linear-gradient';
+import { useLocalSearchParams } from 'expo-router';
 
-import { brand, shadows } from '@/constants/brand';
+import { workspaceColors as colors, workspaceContent, workspaceGradients, workspaceHeading, workspaceShadows as shadows } from '@/constants/workspace-theme';
 import {
   ALARM_SOUND_PRESETS,
   TIMER_SOUND_PRESETS,
   resolvePreferenceLabel,
   type SoundSlot,
 } from '@/constants/audio';
-import { OnboardingBackground } from '@/components/onboarding-background';
-import { HeaderNavButton } from '@/components/header-nav-button';
-import { QuickAddFab } from '@/components/quick-add-fab';
-import { useFabScroll } from '@/hooks/use-fab-scroll';
+import { WorkspaceBackdrop } from '@/components/workspace-appearance';
+import { WorkspaceHeaderActions } from '@/components/workspace-header-actions';
 import { SessionRatingModal } from '@/components/session-rating-modal';
 import { useAppContext } from '../../context/AppContext';
 import { useMarketContext } from '../../context/MarketContext';
@@ -63,7 +63,7 @@ type ModeKey = keyof typeof MODES;
 type MusicPresetId = (typeof MUSIC_PRESETS)[number]['id'] | 'custom';
 
 const RING_SIZE = Platform.OS === 'android' ? 210 : 250;
-const RING_STROKE = 12;
+const RING_STROKE = 8;
 const RING_RADIUS = (RING_SIZE - RING_STROKE) / 2;
 const RING_CIRCUMFERENCE = 2 * Math.PI * RING_RADIUS;
 
@@ -74,8 +74,10 @@ function formatTimer(seconds: number) {
 }
 
 export default function PomodoroTabScreen() {
-  const { isFabVisible, onScroll } = useFabScroll(30);
+  const { start, minutes, subject } = useLocalSearchParams<{ start?: string; minutes?: string; subject?: string }>();
   const [mode, setMode] = useState<ModeKey>('focus');
+  const [revisionLength, setRevisionLength] = useState<number>(MODES.focus.minutes);
+  const [revisionSubject, setRevisionSubject] = useState('');
   const [isRunning, setIsRunning] = useState(false);
   const [secondsLeft, setSecondsLeft] = useState(MODES.focus.minutes * 60);
   const [completedRounds, setCompletedRounds] = useState(0);
@@ -108,8 +110,11 @@ export default function PomodoroTabScreen() {
   const cueSoundRef = useRef<PlaybackSound | null>(null);
   const activeTrackUrlRef = useRef<string | null>(null);
   const recordingRef = useRef<any>(null);
+  const deadline = useRef<number | null>(null);
+  const handledStart = useRef<string | undefined>(undefined);
 
-  const totalSeconds = MODES[mode].minutes * 60;
+  const modeMinutes = mode === 'focus' ? revisionLength : MODES[mode].minutes;
+  const totalSeconds = modeMinutes * 60;
   const progressRatio = useMemo(() => {
     if (totalSeconds <= 0) return 0;
     return (totalSeconds - secondsLeft) / totalSeconds;
@@ -182,31 +187,46 @@ export default function PomodoroTabScreen() {
   };
 
   useEffect(() => {
+    if (!start || handledStart.current === start) return;
+    const timer = setTimeout(() => {
+      const requested = Number(minutes);
+      const length = Number.isFinite(requested) && requested > 0 ? Math.min(240, Math.ceil(requested)) : 10;
+      handledStart.current = start;
+      setRevisionLength(length);
+      setRevisionSubject(subject?.trim() ?? '');
+      deadline.current = Date.now() + length * 60_000;
+      setMode('focus');
+      setSecondsLeft(length * 60);
+      setPomodoroView('timer');
+      setIsRunning(true);
+      void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
+    }, 0);
+    return () => clearTimeout(timer);
+  }, [start, minutes, subject]);
+
+  useEffect(() => {
     if (!isRunning) return;
     const timer = setInterval(() => {
-      setSecondsLeft((previous) => {
-        if (previous <= 1) {
-          clearInterval(timer);
-          setIsRunning(false);
-          setCompletedRounds((count) => count + 1);
-          Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-          if (mode === 'focus') {
-            recordSession(MODES.focus.minutes);
-          }
-          playCue('timer', { loop: timerAudio.boostMode }).catch(() => {});
-          if (timerAudio.mathUnlockEnabled) {
-            openMathGate('complete');
-          } else {
-            setShowMoodPopup(true);
-          }
-          return 0;
-        }
-        return previous - 1;
-      });
-    }, 1000);
+      if (deadline.current === null) return;
+      const remaining = Math.max(0, Math.ceil((deadline.current - Date.now()) / 1000));
+      setSecondsLeft(remaining);
+      if (remaining) return;
+
+      deadline.current = null;
+      setIsRunning(false);
+      setCompletedRounds((count) => count + 1);
+      void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
+      if (mode === 'focus') {
+        recordSession(modeMinutes);
+        setLastSessionDuration(modeMinutes);
+      }
+      void playCue('timer', { loop: timerAudio.boostMode }).catch(() => {});
+      if (timerAudio.mathUnlockEnabled) openMathGate('complete');
+      else setShowMoodPopup(true);
+    }, 250);
 
     return () => clearInterval(timer);
-  }, [isRunning, mode, recordSession, timerAudio.boostMode, timerAudio.mathUnlockEnabled]);
+  }, [isRunning, mode, modeMinutes, recordSession, timerAudio.boostMode, timerAudio.mathUnlockEnabled]);
 
   // 5-minute gentle pause rule: offer guilt-free conclusion or resume
   useEffect(() => {
@@ -224,7 +244,7 @@ export default function PomodoroTabScreen() {
                   text: 'Conclude Session',
                   style: 'destructive',
                   onPress: () => {
-                    setSecondsLeft(MODES[mode].minutes * 60);
+                    setSecondsLeft(totalSeconds);
                     setPausedSeconds(0);
                   },
                 },
@@ -232,6 +252,7 @@ export default function PomodoroTabScreen() {
                   text: 'Resume Sprint',
                   style: 'default',
                   onPress: () => {
+                    deadline.current = Date.now() + secondsLeft * 1000;
                     setIsRunning(true);
                     setPausedSeconds(0);
                   },
@@ -288,7 +309,7 @@ export default function PomodoroTabScreen() {
 
     if (challengeMode === 'stop') {
       setIsRunning(false);
-      setSecondsLeft(MODES[mode].minutes * 60);
+      setSecondsLeft(totalSeconds);
     } else {
       setShowMoodPopup(true);
     }
@@ -447,9 +468,10 @@ export default function PomodoroTabScreen() {
   };
 
   const handleModeChange = (nextMode: ModeKey) => {
+    deadline.current = null;
     setMode(nextMode);
     setIsRunning(false);
-    setSecondsLeft(MODES[nextMode].minutes * 60);
+    setSecondsLeft((nextMode === 'focus' ? revisionLength : MODES[nextMode].minutes) * 60);
   };
 
   const handleReset = () => {
@@ -457,18 +479,22 @@ export default function PomodoroTabScreen() {
       openMathGate('stop');
       return;
     }
+    deadline.current = null;
     setIsRunning(false);
-    setSecondsLeft(MODES[mode].minutes * 60);
+    setSecondsLeft(totalSeconds);
   };
 
   const handleTimerToggle = () => {
-    setIsRunning((previous) => {
-      const next = !previous;
-      if (next && musicEnabled && !isMusicPlaying) {
-        playMusic().catch(() => {});
-      }
-      return next;
-    });
+    if (isRunning) {
+      deadline.current = null;
+      setIsRunning(false);
+      return;
+    }
+    const seconds = secondsLeft || totalSeconds;
+    deadline.current = Date.now() + seconds * 1000;
+    setSecondsLeft(seconds);
+    setIsRunning(true);
+    if (musicEnabled && !isMusicPlaying) void playMusic().catch(() => {});
   };
 
   const ringStrokeDashoffset = RING_CIRCUMFERENCE * (1 - Math.min(Math.max(progressRatio, 0), 1));
@@ -513,8 +539,8 @@ export default function PomodoroTabScreen() {
           <Text style={styles.musicSubtitle}>Pick a preset or use your own audio URL.</Text>
         </View>
         <Switch
-          trackColor={{ false: brand.colors.surfaceSoft, true: brand.colors.primary }}
-          thumbColor={brand.colors.surface}
+          trackColor={{ false: colors.surfaceSoft, true: colors.primary }}
+          thumbColor={colors.ink}
           value={musicEnabled}
           onValueChange={handleMusicEnabledChange}
         />
@@ -532,7 +558,7 @@ export default function PomodoroTabScreen() {
                 <Ionicons
                   name={preset.icon as React.ComponentProps<typeof Ionicons>['name']}
                   size={16}
-                  color={isSelected ? brand.colors.primary : brand.colors.inkSoft}
+                  color={isSelected ? colors.primary : colors.inkSoft}
                 />
               </View>
               <View style={styles.musicCopy}>
@@ -543,7 +569,7 @@ export default function PomodoroTabScreen() {
             <Ionicons
               name={isSelected ? 'checkmark-circle' : 'ellipse-outline'}
               size={20}
-              color={isSelected ? brand.colors.primary : brand.colors.border}
+              color={isSelected ? colors.primary : colors.border}
             />
           </Pressable>
         );
@@ -557,7 +583,7 @@ export default function PomodoroTabScreen() {
             <Ionicons
               name="link-outline"
               size={16}
-              color={selectedMusicId === 'custom' ? brand.colors.primary : brand.colors.inkSoft}
+              color={selectedMusicId === 'custom' ? colors.primary : colors.inkSoft}
             />
           </View>
           <View style={styles.musicCopy}>
@@ -568,7 +594,7 @@ export default function PomodoroTabScreen() {
         <Ionicons
           name={selectedMusicId === 'custom' ? 'checkmark-circle' : 'ellipse-outline'}
           size={20}
-          color={selectedMusicId === 'custom' ? brand.colors.primary : brand.colors.border}
+          color={selectedMusicId === 'custom' ? colors.primary : colors.border}
         />
       </Pressable>
 
@@ -579,26 +605,26 @@ export default function PomodoroTabScreen() {
         autoCapitalize="none"
         autoCorrect={false}
         placeholder="https://example.com/your-track.mp3"
-        placeholderTextColor={brand.colors.inkSoft}
+        placeholderTextColor={colors.inkSoft}
       />
 
       <View style={styles.musicControlRow}>
         <Pressable
           style={styles.musicControlButton}
           onPress={() => playMusic().catch(() => {})}>
-          <Ionicons name="play-circle-outline" size={18} color={brand.colors.ink} />
+          <Ionicons name="play-circle-outline" size={18} color={colors.ink} />
           <Text style={styles.musicControlText}>{musicLoading ? 'Loading...' : 'Start music'}</Text>
         </Pressable>
         <Pressable
           style={styles.musicControlButton}
           onPress={() => stopMusic().catch(() => {})}>
-          <Ionicons name="stop-circle-outline" size={18} color={brand.colors.ink} />
+          <Ionicons name="stop-circle-outline" size={18} color={colors.ink} />
           <Text style={styles.musicControlText}>Stop music</Text>
         </Pressable>
       </View>
 
       <View style={styles.nowPlaying}>
-        <Ionicons name="volume-medium-outline" size={16} color={brand.colors.primary} />
+        <Ionicons name="volume-medium-outline" size={16} color={colors.primary} />
         <Text style={styles.nowPlayingText}>
           {!musicEnabled
             ? 'Music is turned off'
@@ -628,7 +654,7 @@ export default function PomodoroTabScreen() {
           <Pressable
             style={styles.soundPreviewButton}
             onPress={() => playCue('timer', { preview: true, loop: timerAudio.boostMode })}>
-            <Ionicons name="play-outline" size={16} color={brand.colors.ink} />
+            <Ionicons name="play-outline" size={16} color={colors.ink} />
             <Text style={styles.soundPreviewButtonText}>{cueLoadingSlot === 'timer' ? 'Loading' : 'Preview'}</Text>
           </Pressable>
         </View>
@@ -644,7 +670,7 @@ export default function PomodoroTabScreen() {
                 <Ionicons
                   name={preset.icon as React.ComponentProps<typeof Ionicons>['name']}
                   size={18}
-                  color={active ? brand.colors.primary : brand.colors.inkSoft}
+                  color={active ? colors.primary : colors.inkSoft}
                 />
                 <View style={styles.soundPresetCopy}>
                   <Text style={styles.soundPresetTitle}>{preset.name}</Text>
@@ -662,15 +688,15 @@ export default function PomodoroTabScreen() {
           autoCapitalize="none"
           autoCorrect={false}
           placeholder="Paste custom timer audio URL or keep your recording"
-          placeholderTextColor={brand.colors.inkSoft}
+          placeholderTextColor={colors.inkSoft}
         />
         <View style={styles.soundActionRow}>
           <Pressable style={styles.musicControlButton} onPress={() => handleRecordingToggle('timer')}>
-            <Ionicons name={recordingSlot === 'timer' ? 'stop-circle-outline' : 'mic-outline'} size={18} color={brand.colors.ink} />
+            <Ionicons name={recordingSlot === 'timer' ? 'stop-circle-outline' : 'mic-outline'} size={18} color={colors.ink} />
             <Text style={styles.musicControlText}>{recordingSlot === 'timer' ? 'Stop recording' : 'Record voice'}</Text>
           </Pressable>
           <Pressable style={styles.musicControlButton} onPress={() => stopCue().catch(() => {})}>
-            <Ionicons name="stop-circle-outline" size={18} color={brand.colors.ink} />
+            <Ionicons name="stop-circle-outline" size={18} color={colors.ink} />
             <Text style={styles.musicControlText}>Stop preview</Text>
           </Pressable>
         </View>
@@ -680,8 +706,8 @@ export default function PomodoroTabScreen() {
             <Text style={styles.soundToggleText}>Max in-app volume, silent-mode bypass, and stronger feedback.</Text>
           </View>
           <Switch
-            trackColor={{ false: brand.colors.surfaceSoft, true: brand.colors.primary }}
-            thumbColor={brand.colors.surface}
+            trackColor={{ false: colors.surfaceSoft, true: colors.primary }}
+            thumbColor={colors.ink}
             value={timerAudio.boostMode}
             onValueChange={(value) => handleAudioToggle('timer', 'boostMode', value)}
           />
@@ -692,8 +718,8 @@ export default function PomodoroTabScreen() {
             <Text style={styles.soundToggleText}>Solve a quick problem before stopping the finished timer.</Text>
           </View>
           <Switch
-            trackColor={{ false: brand.colors.surfaceSoft, true: brand.colors.primary }}
-            thumbColor={brand.colors.surface}
+            trackColor={{ false: colors.surfaceSoft, true: colors.primary }}
+            thumbColor={colors.ink}
             value={timerAudio.mathUnlockEnabled}
             onValueChange={(value) => handleAudioToggle('timer', 'mathUnlockEnabled', value)}
           />
@@ -709,7 +735,7 @@ export default function PomodoroTabScreen() {
           <Pressable
             style={styles.soundPreviewButton}
             onPress={() => playCue('alarm', { preview: true, loop: alarmAudio.boostMode })}>
-            <Ionicons name="alarm-outline" size={16} color={brand.colors.ink} />
+            <Ionicons name="alarm-outline" size={16} color={colors.ink} />
             <Text style={styles.soundPreviewButtonText}>{cueLoadingSlot === 'alarm' ? 'Loading' : 'Preview'}</Text>
           </Pressable>
         </View>
@@ -725,7 +751,7 @@ export default function PomodoroTabScreen() {
                 <Ionicons
                   name={preset.icon as React.ComponentProps<typeof Ionicons>['name']}
                   size={18}
-                  color={active ? brand.colors.primary : brand.colors.inkSoft}
+                  color={active ? colors.primary : colors.inkSoft}
                 />
                 <View style={styles.soundPresetCopy}>
                   <Text style={styles.soundPresetTitle}>{preset.name}</Text>
@@ -743,15 +769,15 @@ export default function PomodoroTabScreen() {
           autoCapitalize="none"
           autoCorrect={false}
           placeholder="Paste custom alarm audio URL or keep your recording"
-          placeholderTextColor={brand.colors.inkSoft}
+          placeholderTextColor={colors.inkSoft}
         />
         <View style={styles.soundActionRow}>
           <Pressable style={styles.musicControlButton} onPress={() => handleRecordingToggle('alarm')}>
-            <Ionicons name={recordingSlot === 'alarm' ? 'stop-circle-outline' : 'mic-outline'} size={18} color={brand.colors.ink} />
+            <Ionicons name={recordingSlot === 'alarm' ? 'stop-circle-outline' : 'mic-outline'} size={18} color={colors.ink} />
             <Text style={styles.musicControlText}>{recordingSlot === 'alarm' ? 'Stop recording' : 'Record voice'}</Text>
           </Pressable>
           <Pressable style={styles.musicControlButton} onPress={() => stopCue().catch(() => {})}>
-            <Ionicons name="stop-circle-outline" size={18} color={brand.colors.ink} />
+            <Ionicons name="stop-circle-outline" size={18} color={colors.ink} />
             <Text style={styles.musicControlText}>Stop preview</Text>
           </Pressable>
         </View>
@@ -761,8 +787,8 @@ export default function PomodoroTabScreen() {
             <Text style={styles.soundToggleText}>Best effort loud playback, looping, and silent-mode support where the OS allows it.</Text>
           </View>
           <Switch
-            trackColor={{ false: brand.colors.surfaceSoft, true: brand.colors.primary }}
-            thumbColor={brand.colors.surface}
+            trackColor={{ false: colors.surfaceSoft, true: colors.primary }}
+            thumbColor={colors.ink}
             value={alarmAudio.boostMode}
             onValueChange={(value) => handleAudioToggle('alarm', 'boostMode', value)}
           />
@@ -773,8 +799,8 @@ export default function PomodoroTabScreen() {
             <Text style={styles.soundToggleText}>Reuse the same stop friction for alarms and mission wake-ups.</Text>
           </View>
           <Switch
-            trackColor={{ false: brand.colors.surfaceSoft, true: brand.colors.primary }}
-            thumbColor={brand.colors.surface}
+            trackColor={{ false: colors.surfaceSoft, true: colors.primary }}
+            thumbColor={colors.ink}
             value={alarmAudio.mathUnlockEnabled}
             onValueChange={(value) => handleAudioToggle('alarm', 'mathUnlockEnabled', value)}
           />
@@ -806,7 +832,7 @@ export default function PomodoroTabScreen() {
       <Pressable style={styles.audioDropdownHeader} onPress={() => toggleAudioPanel(panel)}>
         <View style={styles.audioDropdownHeaderLeft}>
           <View style={styles.audioDropdownIconWrap}>
-            <Ionicons name={icon} size={18} color={brand.colors.primary} />
+            <Ionicons name={icon} size={18} color={colors.primary} />
           </View>
           <View style={styles.audioDropdownCopy}>
             <Text style={styles.audioDropdownTitle}>{title}</Text>
@@ -817,7 +843,7 @@ export default function PomodoroTabScreen() {
           <Ionicons
             name={expanded ? 'chevron-up' : 'chevron-down'}
             size={18}
-            color={brand.colors.inkSoft}
+            color={colors.inkSoft}
           />
         </View>
       </Pressable>
@@ -863,7 +889,7 @@ export default function PomodoroTabScreen() {
 
   return (
     <SafeAreaView style={styles.container}>
-      <OnboardingBackground />
+      <WorkspaceBackdrop />
 
       {showChallengeModal && (
         <Modal transparent animationType="fade">
@@ -884,11 +910,11 @@ export default function PomodoroTabScreen() {
                 onChangeText={setChallengeInput}
                 keyboardType="number-pad"
                 placeholder="Type the answer"
-                placeholderTextColor={brand.colors.inkSoft}
+                placeholderTextColor={colors.inkSoft}
               />
               <View style={styles.challengeActions}>
                 <Pressable style={styles.secondaryButton} onPress={handleChallengeResolve}>
-                  <Ionicons name="checkmark-circle-outline" size={18} color={brand.colors.ink} />
+                  <Ionicons name="checkmark-circle-outline" size={18} color={colors.ink} />
                   <Text style={styles.secondaryButtonText}>Unlock</Text>
                 </Pressable>
                 <Pressable
@@ -899,7 +925,7 @@ export default function PomodoroTabScreen() {
                     setChallengeAnswer(next.answer);
                     setChallengeInput('');
                   }}>
-                  <Ionicons name="refresh-outline" size={18} color={brand.colors.ink} />
+                  <Ionicons name="refresh-outline" size={18} color={colors.ink} />
                   <Text style={styles.secondaryButtonText}>New math</Text>
                 </Pressable>
               </View>
@@ -924,7 +950,6 @@ export default function PomodoroTabScreen() {
                       logMood(mood);
                       setShowMoodPopup(false);
                       if (mode === 'focus') {
-                        setLastSessionDuration(MODES.focus.minutes);
                         setShowRatingModal(true);
                       }
                     }}>
@@ -940,16 +965,15 @@ export default function PomodoroTabScreen() {
       <ScrollView
         contentContainerStyle={styles.scrollContent}
         showsVerticalScrollIndicator={false}
-        onScroll={onScroll}
         scrollEventThrottle={16}
       >
         <View style={styles.header}>
           <View style={styles.headerRow}>
             <View style={styles.headerCopy}>
-              <Text style={styles.headerTitle}>Pomodoro timer</Text>
-              <Text style={styles.headerSubtitle}>Run focused sprints with custom music, custom timer sounds, and stronger stop friction.</Text>
+              <Text accessibilityRole="header" style={styles.headerTitle}>Pomodoro</Text>
+              <Text style={styles.headerSubtitle}>Set a focus block or take a timed break.</Text>
             </View>
-            <HeaderNavButton icon="close" fallbackHref="/(tabs)" />
+            <WorkspaceHeaderActions />
           </View>
         </View>
 
@@ -972,6 +996,7 @@ export default function PomodoroTabScreen() {
         </View>
 
         <View style={styles.timerCard}>
+          <LinearGradient colors={workspaceGradients.accent} style={StyleSheet.absoluteFill} pointerEvents="none" />
           <View style={styles.modeRow}>
             {(Object.keys(MODES) as ModeKey[]).map((item) => {
               const isActive = item === mode;
@@ -983,7 +1008,7 @@ export default function PomodoroTabScreen() {
                   <Ionicons
                     name={MODES[item].icon as React.ComponentProps<typeof Ionicons>['name']}
                     size={14}
-                    color={isActive ? brand.colors.ink : brand.colors.inkSoft}
+                    color={isActive ? colors.ink : colors.inkSoft}
                   />
                   <Text style={[styles.modeChipText, isActive && styles.modeChipTextActive]}>
                     {MODES[item].label}
@@ -999,7 +1024,7 @@ export default function PomodoroTabScreen() {
                 cx={(RING_SIZE + RING_STROKE) / 2}
                 cy={(RING_SIZE + RING_STROKE) / 2}
                 r={RING_RADIUS}
-                stroke={brand.colors.surfaceSoft}
+                stroke={colors.border}
                 strokeWidth={RING_STROKE}
                 fill="none"
               />
@@ -1007,7 +1032,7 @@ export default function PomodoroTabScreen() {
                 cx={(RING_SIZE + RING_STROKE) / 2}
                 cy={(RING_SIZE + RING_STROKE) / 2}
                 r={RING_RADIUS}
-                stroke={brand.colors.primary}
+                stroke={colors.primary}
                 strokeWidth={RING_STROKE}
                 fill="none"
                 strokeDasharray={RING_CIRCUMFERENCE}
@@ -1019,17 +1044,17 @@ export default function PomodoroTabScreen() {
             </Svg>
             <View style={styles.ringCenter}>
               <Text style={styles.timerText}>{formatTimer(secondsLeft)}</Text>
-              <Text style={styles.timerLabel}>{isRunning ? 'Session running' : 'Ready to start'}</Text>
+              <Text numberOfLines={2} style={styles.timerLabel}>{mode === 'focus' && revisionSubject ? revisionSubject : isRunning ? 'Session running' : 'Ready to start'}</Text>
             </View>
           </View>
 
           <View style={styles.controlsRow}>
             <Pressable style={styles.secondaryButton} onPress={handleReset}>
-              <Ionicons name="refresh" size={18} color={brand.colors.ink} />
+              <Ionicons name="refresh" size={18} color={colors.ink} />
               <Text style={styles.secondaryButtonText}>Reset</Text>
             </Pressable>
             <Pressable style={styles.primaryButton} onPress={handleTimerToggle}>
-              <Ionicons name={isRunning ? 'pause' : 'play'} size={18} color={brand.colors.ink} />
+              <Ionicons name={isRunning ? 'pause' : 'play'} size={18} color={colors.onAction} />
               <Text style={styles.primaryButtonText}>{isRunning ? 'Pause' : 'Start'}</Text>
             </Pressable>
           </View>
@@ -1043,11 +1068,11 @@ export default function PomodoroTabScreen() {
                 handlePomodoroViewChange('music');
                 openAudioPanel('music');
               }}>
-              <Ionicons name="musical-notes-outline" size={16} color={brand.colors.primary} />
+              <Ionicons name="musical-notes-outline" size={16} color={colors.primary} />
               <Text style={styles.quickMusicText}>
                 {musicEnabled ? (isMusicPlaying ? `Now playing: ${selectedMusic.name}` : `Selected: ${selectedMusic.name}`) : 'Music is off'}
               </Text>
-              <Ionicons name="chevron-forward" size={16} color={brand.colors.inkSoft} />
+              <Ionicons name="chevron-forward" size={16} color={colors.inkSoft} />
             </Pressable>
             <Pressable
               style={styles.quickMusicCard}
@@ -1055,16 +1080,16 @@ export default function PomodoroTabScreen() {
                 handlePomodoroViewChange('sounds');
                 openAudioPanel('sounds');
               }}>
-              <Ionicons name="notifications-outline" size={16} color={brand.colors.primary} />
+              <Ionicons name="notifications-outline" size={16} color={colors.primary} />
               <Text style={styles.quickMusicText}>
                 Timer sound: {timerSoundLabel} • Alarm sound: {alarmSoundLabel}
               </Text>
-              <Ionicons name="chevron-forward" size={16} color={brand.colors.inkSoft} />
+              <Ionicons name="chevron-forward" size={16} color={colors.inkSoft} />
             </Pressable>
             <View style={styles.dndCard}>
               <View style={styles.dndLeft}>
                 <View style={styles.dndIconWrap}>
-                  <Ionicons name="moon-outline" size={16} color={brand.colors.primary} />
+                  <Ionicons name="moon-outline" size={16} color={colors.primary} />
                 </View>
                 <View style={styles.dndCopy}>
                   <Text style={styles.dndTitle}>Do Not Disturb Pairing</Text>
@@ -1073,7 +1098,7 @@ export default function PomodoroTabScreen() {
               </View>
               <Pressable style={styles.dndActionBtn} onPress={handleOpenDND}>
                 <Text style={styles.dndActionText}>Settings</Text>
-                <Ionicons name="chevron-forward" size={14} color={brand.colors.ink} />
+                <Ionicons name="chevron-forward" size={14} color={colors.ink} />
               </Pressable>
             </View>
           </>
@@ -1095,10 +1120,7 @@ export default function PomodoroTabScreen() {
         </View>
         )}
       </ScrollView>
-      <QuickAddFab
-        bottomOffset={Platform.OS === 'android' ? 84 : 94}
-        visible={isFabVisible}
-      />
+
       <SessionRatingModal
         visible={showRatingModal}
         durationMinutes={lastSessionDuration}
@@ -1111,13 +1133,9 @@ export default function PomodoroTabScreen() {
 const styles = createCompactStyles({
   container: {
     flex: 1,
-    backgroundColor: brand.colors.canvas,
+    backgroundColor: colors.canvas,
   },
-  scrollContent: {
-    paddingHorizontal: 20,
-    paddingTop: 12,
-    paddingBottom: 112,
-  },
+  scrollContent: workspaceContent,
   header: {
     marginBottom: 16,
   },
@@ -1130,14 +1148,9 @@ const styles = createCompactStyles({
   headerCopy: {
     flex: 1,
   },
-  headerTitle: {
-    color: brand.colors.ink,
-    fontSize: 22,
-    fontWeight: '900',
-    marginBottom: 4,
-  },
+  headerTitle: { ...workspaceHeading, marginBottom: 4 },
   headerSubtitle: {
-    color: brand.colors.inkSoft,
+    color: colors.inkSoft,
     fontSize: 15,
     lineHeight: 22,
   },
@@ -1150,30 +1163,31 @@ const styles = createCompactStyles({
     flex: 1,
     borderRadius: 12,
     borderWidth: 1,
-    borderColor: brand.colors.border,
-    backgroundColor: 'rgba(255,255,255,0.55)',
+    borderColor: colors.border,
+    backgroundColor: colors.surface,
     alignItems: 'center',
     justifyContent: 'center',
     paddingVertical: 8,
   },
   viewChipActive: {
-    backgroundColor: 'white',
-    borderColor: 'white',
+    backgroundColor: colors.surfaceRaised,
+    borderColor: colors.border,
   },
   viewChipText: {
-    color: brand.colors.inkSoft,
+    color: colors.inkSoft,
     fontSize: 12,
     fontWeight: '700',
   },
   viewChipTextActive: {
-    color: brand.colors.ink,
+    color: colors.ink,
     fontWeight: '800',
   },
   timerCard: {
+    overflow: 'hidden',
     borderRadius: 24,
     borderWidth: 1,
-    borderColor: brand.colors.border,
-    backgroundColor: brand.colors.surface,
+    borderColor: colors.border,
+    backgroundColor: colors.surface,
     padding: 18,
     marginBottom: 16,
     ...shadows.card,
@@ -1192,18 +1206,18 @@ const styles = createCompactStyles({
     justifyContent: 'center',
     alignItems: 'center',
     gap: 4,
-    backgroundColor: brand.colors.surfaceSoft,
+    backgroundColor: colors.surfaceSoft,
   },
   modeChipActive: {
-    backgroundColor: 'rgba(45,190,142,0.16)',
+    backgroundColor: colors.primarySoft,
   },
   modeChipText: {
-    color: brand.colors.inkSoft,
+    color: colors.inkSoft,
     fontSize: 12,
     fontWeight: '700',
   },
   modeChipTextActive: {
-    color: brand.colors.ink,
+    color: colors.ink,
   },
   ringWrap: {
     alignItems: 'center',
@@ -1217,16 +1231,16 @@ const styles = createCompactStyles({
     paddingHorizontal: 20,
   },
   timerText: {
-    color: brand.colors.ink,
-    fontSize: 52,
-    fontWeight: '900',
+    color: colors.ink,
+    fontSize: 55,
+    fontWeight: '600',
     textAlign: 'center',
     fontVariant: ['tabular-nums'],
     letterSpacing: -1.5,
     marginBottom: 6,
   },
   timerLabel: {
-    color: brand.colors.inkSoft,
+    color: colors.inkSoft,
     fontSize: 13,
     textAlign: 'center',
     marginBottom: 0,
@@ -1238,7 +1252,7 @@ const styles = createCompactStyles({
   secondaryButton: {
     flex: 1,
     borderRadius: 14,
-    backgroundColor: brand.colors.surfaceSoft,
+    backgroundColor: colors.surfaceSoft,
     paddingVertical: 12,
     alignItems: 'center',
     justifyContent: 'center',
@@ -1246,14 +1260,14 @@ const styles = createCompactStyles({
     gap: 6,
   },
   secondaryButtonText: {
-    color: brand.colors.ink,
+    color: colors.ink,
     fontSize: 14,
     fontWeight: '700',
   },
   primaryButton: {
     flex: 1,
     borderRadius: 14,
-    backgroundColor: brand.colors.primary,
+    backgroundColor: colors.action,
     paddingVertical: 12,
     alignItems: 'center',
     justifyContent: 'center',
@@ -1262,15 +1276,15 @@ const styles = createCompactStyles({
     ...shadows.soft,
   },
   primaryButtonText: {
-    color: brand.colors.ink,
+    color: colors.onAction,
     fontSize: 14,
     fontWeight: '800',
   },
   quickMusicCard: {
     borderRadius: 14,
     borderWidth: 1,
-    borderColor: brand.colors.border,
-    backgroundColor: 'rgba(255,255,255,0.75)',
+    borderColor: colors.border,
+    backgroundColor: colors.surface,
     paddingVertical: 10,
     paddingHorizontal: 12,
     marginBottom: 12,
@@ -1280,7 +1294,7 @@ const styles = createCompactStyles({
   },
   quickMusicText: {
     flex: 1,
-    color: brand.colors.ink,
+    color: colors.ink,
     fontSize: 12,
     fontWeight: '600',
   },
@@ -1305,21 +1319,21 @@ const styles = createCompactStyles({
     borderRadius: 12,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: 'rgba(45,190,142,0.1)',
+    backgroundColor: colors.primarySoft,
     borderWidth: 1,
-    borderColor: 'rgba(45,190,142,0.12)',
+    borderColor: colors.border,
   },
   audioDropdownCopy: {
     flex: 1,
   },
   audioDropdownTitle: {
-    color: brand.colors.ink,
+    color: colors.ink,
     fontSize: 16,
     fontWeight: '800',
     marginBottom: 2,
   },
   audioDropdownSubtitle: {
-    color: brand.colors.inkSoft,
+    color: colors.inkSoft,
     fontSize: 12,
     lineHeight: 18,
   },
@@ -1334,8 +1348,8 @@ const styles = createCompactStyles({
   musicCard: {
     borderRadius: 24,
     borderWidth: 1,
-    borderColor: brand.colors.border,
-    backgroundColor: brand.colors.surface,
+    borderColor: colors.border,
+    backgroundColor: colors.surface,
     padding: 16,
     marginBottom: 16,
   },
@@ -1347,20 +1361,20 @@ const styles = createCompactStyles({
     marginBottom: 14,
   },
   musicTitle: {
-    color: brand.colors.ink,
+    color: colors.ink,
     fontSize: 20,
     fontWeight: '800',
     marginBottom: 4,
   },
   musicSubtitle: {
-    color: brand.colors.inkSoft,
+    color: colors.inkSoft,
     fontSize: 13,
   },
   musicOption: {
     borderRadius: 14,
     borderWidth: 1,
-    borderColor: brand.colors.border,
-    backgroundColor: brand.colors.surface,
+    borderColor: colors.border,
+    backgroundColor: colors.surface,
     padding: 12,
     marginBottom: 8,
     flexDirection: 'row',
@@ -1369,8 +1383,8 @@ const styles = createCompactStyles({
     gap: 10,
   },
   musicOptionSelected: {
-    borderColor: brand.colors.primary,
-    backgroundColor: 'rgba(45,190,142,0.08)',
+    borderColor: colors.primary,
+    backgroundColor: colors.primarySoft,
   },
   musicOptionLeft: {
     flexDirection: 'row',
@@ -1384,30 +1398,30 @@ const styles = createCompactStyles({
     borderRadius: 10,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: brand.colors.surface,
+    backgroundColor: colors.surface,
   },
   musicIconWrapSelected: {
-    backgroundColor: brand.colors.surface,
+    backgroundColor: colors.surface,
   },
   musicCopy: {
     flex: 1,
   },
   musicOptionTitle: {
-    color: brand.colors.ink,
+    color: colors.ink,
     fontSize: 14,
     fontWeight: '700',
     marginBottom: 2,
   },
   musicOptionDetail: {
-    color: brand.colors.inkSoft,
+    color: colors.inkSoft,
     fontSize: 12,
   },
   customInput: {
     borderRadius: 12,
     borderWidth: 1,
-    borderColor: brand.colors.border,
-    backgroundColor: brand.colors.surfaceSoft,
-    color: brand.colors.ink,
+    borderColor: colors.border,
+    backgroundColor: colors.surfaceSoft,
+    color: colors.ink,
     fontSize: 13,
     paddingHorizontal: 12,
     paddingVertical: 10,
@@ -1421,8 +1435,8 @@ const styles = createCompactStyles({
   soundStudioCard: {
     borderRadius: 24,
     borderWidth: 1,
-    borderColor: brand.colors.border,
-    backgroundColor: brand.colors.surface,
+    borderColor: colors.border,
+    backgroundColor: colors.surface,
     padding: 16,
     marginBottom: 16,
     gap: 16,
@@ -1431,21 +1445,21 @@ const styles = createCompactStyles({
     marginBottom: 2,
   },
   soundStudioTitle: {
-    color: brand.colors.ink,
+    color: colors.ink,
     fontSize: 20,
     fontWeight: '800',
     marginBottom: 4,
   },
   soundStudioSubtitle: {
-    color: brand.colors.inkSoft,
+    color: colors.inkSoft,
     fontSize: 13,
     lineHeight: 20,
   },
   soundSection: {
     borderRadius: 18,
-    backgroundColor: brand.colors.surfaceSoft,
+    backgroundColor: colors.surfaceSoft,
     borderWidth: 1,
-    borderColor: brand.colors.border,
+    borderColor: colors.border,
     padding: 12,
   },
   soundSectionHeader: {
@@ -1456,20 +1470,20 @@ const styles = createCompactStyles({
     marginBottom: 12,
   },
   soundSectionTitle: {
-    color: brand.colors.ink,
+    color: colors.ink,
     fontSize: 16,
     fontWeight: '800',
     marginBottom: 2,
   },
   soundSectionSub: {
-    color: brand.colors.inkSoft,
+    color: colors.inkSoft,
     fontSize: 12,
   },
   soundPreviewButton: {
     borderRadius: 12,
-    backgroundColor: brand.colors.surface,
+    backgroundColor: colors.surface,
     borderWidth: 1,
-    borderColor: brand.colors.border,
+    borderColor: colors.border,
     paddingVertical: 10,
     paddingHorizontal: 12,
     flexDirection: 'row',
@@ -1477,7 +1491,7 @@ const styles = createCompactStyles({
     gap: 6,
   },
   soundPreviewButtonText: {
-    color: brand.colors.ink,
+    color: colors.ink,
     fontSize: 12,
     fontWeight: '700',
   },
@@ -1488,28 +1502,28 @@ const styles = createCompactStyles({
   soundPresetCard: {
     borderRadius: 14,
     borderWidth: 1,
-    borderColor: brand.colors.border,
-    backgroundColor: brand.colors.surface,
+    borderColor: colors.border,
+    backgroundColor: colors.surface,
     padding: 12,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 10,
   },
   soundPresetCardActive: {
-    borderColor: brand.colors.primary,
-    backgroundColor: 'rgba(45,190,142,0.08)',
+    borderColor: colors.primary,
+    backgroundColor: colors.primarySoft,
   },
   soundPresetCopy: {
     flex: 1,
   },
   soundPresetTitle: {
-    color: brand.colors.ink,
+    color: colors.ink,
     fontSize: 14,
     fontWeight: '700',
     marginBottom: 2,
   },
   soundPresetDetail: {
-    color: brand.colors.inkSoft,
+    color: colors.inkSoft,
     fontSize: 12,
   },
   soundActionRow: {
@@ -1528,20 +1542,20 @@ const styles = createCompactStyles({
     flex: 1,
   },
   soundToggleTitle: {
-    color: brand.colors.ink,
+    color: colors.ink,
     fontSize: 14,
     fontWeight: '700',
     marginBottom: 2,
   },
   soundToggleText: {
-    color: brand.colors.inkSoft,
+    color: colors.inkSoft,
     fontSize: 12,
     lineHeight: 18,
   },
   musicControlButton: {
     flex: 1,
     borderRadius: 12,
-    backgroundColor: brand.colors.surfaceSoft,
+    backgroundColor: colors.surfaceSoft,
     paddingVertical: 10,
     flexDirection: 'row',
     alignItems: 'center',
@@ -1549,14 +1563,14 @@ const styles = createCompactStyles({
     gap: 6,
   },
   musicControlText: {
-    color: brand.colors.ink,
+    color: colors.ink,
     fontSize: 13,
     fontWeight: '700',
   },
   nowPlaying: {
     marginTop: 10,
     borderRadius: 12,
-    backgroundColor: brand.colors.surfaceSoft,
+    backgroundColor: colors.surfaceSoft,
     paddingHorizontal: 12,
     paddingVertical: 10,
     flexDirection: 'row',
@@ -1564,7 +1578,7 @@ const styles = createCompactStyles({
     gap: 8,
   },
   nowPlayingText: {
-    color: brand.colors.ink,
+    color: colors.ink,
     fontSize: 13,
     fontWeight: '600',
     flex: 1,
@@ -1572,12 +1586,12 @@ const styles = createCompactStyles({
   summaryCard: {
     borderRadius: 20,
     borderWidth: 1,
-    borderColor: 'rgba(45,190,142,0.25)',
-    backgroundColor: 'rgba(45,190,142,0.14)',
+    borderColor: colors.border,
+    backgroundColor: colors.primarySoft,
     padding: 16,
   },
   summaryLabel: {
-    color: brand.colors.inkSoft,
+    color: colors.inkSoft,
     fontSize: 11,
     fontWeight: '800',
     textTransform: 'uppercase',
@@ -1585,13 +1599,13 @@ const styles = createCompactStyles({
     marginBottom: 6,
   },
   summaryValue: {
-    color: brand.colors.ink,
+    color: colors.ink,
     fontSize: 20,
     fontWeight: '900',
     marginBottom: 6,
   },
   summaryBody: {
-    color: brand.colors.inkSoft,
+    color: colors.inkSoft,
     fontSize: 13,
     lineHeight: 20,
   },
@@ -1603,32 +1617,32 @@ const styles = createCompactStyles({
     padding: 20,
   },
   moodCard: {
-    backgroundColor: brand.colors.surface,
+    backgroundColor: colors.surface,
     borderRadius: 24,
     padding: 24,
     width: '100%',
     ...shadows.card,
     borderWidth: 1,
-    borderColor: brand.colors.border,
+    borderColor: colors.border,
   },
   challengeCard: {
-    backgroundColor: brand.colors.surface,
+    backgroundColor: colors.surface,
     borderRadius: 24,
     padding: 24,
     width: '100%',
     ...shadows.card,
     borderWidth: 1,
-    borderColor: brand.colors.border,
+    borderColor: colors.border,
   },
   challengeTitle: {
-    color: brand.colors.ink,
+    color: colors.ink,
     fontSize: 22,
     fontWeight: '900',
     marginBottom: 6,
     textAlign: 'center',
   },
   challengeSubtitle: {
-    color: brand.colors.inkSoft,
+    color: colors.inkSoft,
     fontSize: 14,
     lineHeight: 21,
     textAlign: 'center',
@@ -1636,14 +1650,14 @@ const styles = createCompactStyles({
   },
   challengePromptWrap: {
     borderRadius: 18,
-    backgroundColor: brand.colors.surfaceSoft,
+    backgroundColor: colors.surfaceSoft,
     borderWidth: 1,
-    borderColor: brand.colors.border,
+    borderColor: colors.border,
     paddingVertical: 18,
     marginBottom: 14,
   },
   challengePrompt: {
-    color: brand.colors.ink,
+    color: colors.ink,
     fontSize: 28,
     fontWeight: '900',
     textAlign: 'center',
@@ -1652,9 +1666,9 @@ const styles = createCompactStyles({
   challengeInput: {
     borderRadius: 14,
     borderWidth: 1,
-    borderColor: brand.colors.border,
-    backgroundColor: brand.colors.surfaceSoft,
-    color: brand.colors.ink,
+    borderColor: colors.border,
+    backgroundColor: colors.surfaceSoft,
+    color: colors.ink,
     fontSize: 16,
     paddingHorizontal: 14,
     paddingVertical: 12,
@@ -1666,14 +1680,14 @@ const styles = createCompactStyles({
     gap: 10,
   },
   moodTitle: {
-    color: brand.colors.ink,
+    color: colors.ink,
     fontSize: 22,
     fontWeight: '900',
     marginBottom: 4,
     textAlign: 'center',
   },
   moodSubtitle: {
-    color: brand.colors.inkSoft,
+    color: colors.inkSoft,
     fontSize: 15,
     textAlign: 'center',
     marginBottom: 24,
@@ -1687,7 +1701,7 @@ const styles = createCompactStyles({
     width: 50,
     height: 50,
     borderRadius: 25,
-    backgroundColor: brand.colors.surfaceSoft,
+    backgroundColor: colors.surfaceSoft,
     justifyContent: 'center',
     alignItems: 'center',
     ...shadows.soft,
@@ -1701,9 +1715,9 @@ const styles = createCompactStyles({
     justifyContent: 'space-between',
     padding: 12,
     borderRadius: 14,
-    backgroundColor: brand.colors.surface,
+    backgroundColor: colors.surface,
     borderWidth: 1,
-    borderColor: brand.colors.border,
+    borderColor: colors.border,
     marginBottom: 8,
     ...shadows.soft,
   },
@@ -1717,7 +1731,7 @@ const styles = createCompactStyles({
     width: 32,
     height: 32,
     borderRadius: 10,
-    backgroundColor: brand.colors.surfaceSoft,
+    backgroundColor: colors.surfaceSoft,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -1727,11 +1741,11 @@ const styles = createCompactStyles({
   dndTitle: {
     fontSize: 13,
     fontWeight: '700',
-    color: brand.colors.ink,
+    color: colors.ink,
   },
   dndSubtitle: {
     fontSize: 11,
-    color: brand.colors.inkSoft,
+    color: colors.inkSoft,
     marginTop: 1,
   },
   dndActionBtn: {
@@ -1741,11 +1755,11 @@ const styles = createCompactStyles({
     paddingVertical: 6,
     paddingHorizontal: 10,
     borderRadius: 8,
-    backgroundColor: brand.colors.surfaceSoft,
+    backgroundColor: colors.surfaceSoft,
   },
   dndActionText: {
     fontSize: 12,
     fontWeight: '600',
-    color: brand.colors.ink,
+    color: colors.ink,
   },
-});
+} satisfies Record<string, TextStyle | ViewStyle>);

@@ -137,7 +137,7 @@ export default function FocusScreen() {
 			completeTask(activeTask.id)
 		}
 		resetGlobalTimer(modeDurationMs)
-		router.replace('/(tabs)')
+		router.replace('/dashboard')
 	}
 
 	// SVG arc stroke offset: 0 = empty, CIRCUMFERENCE = full

@@ -1,11 +1,12 @@
 import React, { useState } from 'react'
 import { View, Text, StyleSheet, ScrollView, Pressable, TextInput, Modal, Alert } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
-import { router } from 'expo-router'
+import { StudyAvatar, studyAvatarFor, studyAvatarVoice } from '@/components/study-avatar'
+import { useFlashcardSpeech } from '@/hooks/use-flashcard-speech'
 import { Ionicons } from '@expo/vector-icons'
-import { brand, shadows } from '@/constants/brand'
+import { workspaceColors as colors, workspaceContent, workspaceHeading, workspaceShadows as shadows } from '@/constants/workspace-theme'
 import { useAppContext, FlashcardDeckItem } from '@/context/AppContext'
-import { OnboardingBackground } from '@/components/onboarding-background'
+import { WorkspaceBackdrop } from '@/components/workspace-appearance'
 import { HeaderNavButton } from '@/components/header-nav-button'
 
 export default function FlashcardDecksScreen() {
@@ -24,6 +25,10 @@ export default function FlashcardDecksScreen() {
 	const [activeDeckForNewCard, setActiveDeckForNewCard] = useState<FlashcardDeckItem | null>(null)
 	const [newCardFront, setNewCardFront] = useState('')
 	const [newCardBack, setNewCardBack] = useState('')
+
+	const currentCard = activeStudyDeck?.cards[currentCardIndex]
+	const avatar = studyAvatarFor(currentCard?.front ?? '', activeStudyDeck?.subject ?? '')
+	const speech = useFlashcardSpeech(Boolean(activeStudyDeck))
 
 	const handleCreateDeck = () => {
 		if (!newDeckTitle.trim()) return
@@ -57,7 +62,7 @@ export default function FlashcardDecksScreen() {
 
 	const handleDeckReview = (isCorrect: boolean) => {
 		if (!activeStudyDeck) return
-		const currentCard = activeStudyDeck.cards[currentCardIndex]
+		speech.stop()
 		if (currentCard) {
 			reviewDeckCard(activeStudyDeck.id, currentCard.id, isCorrect)
 		}
@@ -74,15 +79,15 @@ export default function FlashcardDecksScreen() {
 
 	return (
 		<SafeAreaView style={styles.container}>
-			<OnboardingBackground />
+			<WorkspaceBackdrop />
 			<View style={styles.header}>
-				<HeaderNavButton icon="arrow-back" fallbackHref="/(tabs)" />
+				<HeaderNavButton icon="arrow-back" fallbackHref="/dashboard" />
 				<View style={styles.titleWrap}>
 					<Text style={styles.headerTitle}>Flashcard Decks</Text>
 					<Text style={styles.headerSubtitle}>{decks.length} customized study decks</Text>
 				</View>
 				<Pressable style={styles.addBtn} onPress={() => setIsCreatingDeck(true)}>
-					<Ionicons name="add" size={22} color={brand.colors.ink} />
+					<Ionicons name="add" size={22} color={colors.ink} />
 				</Pressable>
 			</View>
 
@@ -126,15 +131,15 @@ export default function FlashcardDecksScreen() {
 									style={styles.addCardBtn}
 									onPress={() => setActiveDeckForNewCard(deck)}
 								>
-									<Ionicons name="add-circle-outline" size={16} color={brand.colors.ink} />
+									<Ionicons name="add-circle-outline" size={16} color={colors.ink} />
 									<Text style={styles.addCardBtnText}>Add Card</Text>
 								</Pressable>
 
 								<Pressable
-									style={[styles.studyBtn, { backgroundColor: deck.color }]}
+									style={styles.studyBtn}
 									onPress={() => startStudy(deck)}
 								>
-									<Ionicons name="play" size={14} color={brand.colors.ink} />
+									<Ionicons name="play" size={14} color={colors.onAction} />
 									<Text style={styles.studyBtnText}>Study Deck ({dueCards})</Text>
 								</Pressable>
 							</View>
@@ -151,21 +156,21 @@ export default function FlashcardDecksScreen() {
 							<View style={styles.modalHeader}>
 								<Text style={styles.modalHeaderTitle}>Create New Flashcard Deck</Text>
 								<Pressable onPress={() => setIsCreatingDeck(false)} style={styles.closeBtn}>
-									<Ionicons name="close" size={20} color={brand.colors.ink} />
+									<Ionicons name="close" size={20} color={colors.ink} />
 								</Pressable>
 							</View>
 							<TextInput
 								style={styles.inputField}
-								placeholder="Deck Title (e.g. Constitutional Law, Biology Units)"
-								placeholderTextColor={brand.colors.inkSoft}
+								placeholder="Deck title (e.g. Cell Biology)"
+								placeholderTextColor={colors.inkSoft}
 								value={newDeckTitle}
 								onChangeText={setNewDeckTitle}
 								autoFocus
 							/>
 							<TextInput
 								style={styles.inputField}
-								placeholder="Subject Tag (e.g. Polity, Medical, Econ)"
-								placeholderTextColor={brand.colors.inkSoft}
+								placeholder="Subject (e.g. History, Biology, Maths)"
+								placeholderTextColor={colors.inkSoft}
 								value={newDeckSubject}
 								onChangeText={setNewDeckSubject}
 							/>
@@ -190,13 +195,13 @@ export default function FlashcardDecksScreen() {
 							<View style={styles.modalHeader}>
 								<Text style={styles.modalHeaderTitle}>Add Card to {activeDeckForNewCard.title}</Text>
 								<Pressable onPress={() => setActiveDeckForNewCard(null)} style={styles.closeBtn}>
-									<Ionicons name="close" size={20} color={brand.colors.ink} />
+									<Ionicons name="close" size={20} color={colors.ink} />
 								</Pressable>
 							</View>
 							<TextInput
 								style={styles.inputField}
 								placeholder="Front Question / Prompt"
-								placeholderTextColor={brand.colors.inkSoft}
+								placeholderTextColor={colors.inkSoft}
 								value={newCardFront}
 								onChangeText={setNewCardFront}
 								autoFocus
@@ -204,7 +209,7 @@ export default function FlashcardDecksScreen() {
 							<TextInput
 								style={[styles.inputField, { minHeight: 90, textAlignVertical: 'top' }]}
 								placeholder="Back Answer / Explanation"
-								placeholderTextColor={brand.colors.inkSoft}
+								placeholderTextColor={colors.inkSoft}
 								value={newCardBack}
 								onChangeText={setNewCardBack}
 								multiline
@@ -231,27 +236,36 @@ export default function FlashcardDecksScreen() {
 									{currentCardIndex + 1} / {activeStudyDeck.cards.length}
 								</Text>
 								<Pressable onPress={() => setActiveStudyDeck(null)} style={styles.closeBtn}>
-									<Ionicons name="close" size={20} color={brand.colors.ink} />
+									<Ionicons name="close" size={20} color={colors.ink} />
 								</Pressable>
 							</View>
 
 							<View style={styles.cardPromptBox}>
 								<Text style={styles.promptEyebrow}>FRONT PROMPT</Text>
 								<Text style={styles.promptQuestion}>
-									{activeStudyDeck.cards[currentCardIndex]?.front}
+									{currentCard?.front}
 								</Text>
 							</View>
 
+							<View style={styles.narration}>
+								<StudyAvatar name={avatar} moving={!!activeStudyDeck} speaking={speech.speaking} />
+								<Pressable accessibilityRole="button" style={styles.listen}
+									onPress={() => { if (currentCard) void speech.speak(showAnswer ? currentCard.back : currentCard.front, studyAvatarVoice[avatar]) }}>
+									<Ionicons name={speech.speaking ? 'stop-circle-outline' : 'volume-medium-outline'} size={20} color={colors.primary} />
+									<Text style={styles.studyDeckLabel}>{speech.speaking ? 'Stop voice' : 'Listen'}</Text>
+								</Pressable>
+							</View>
+							{!!speech.error && <Text style={styles.answerContent}>{speech.error}</Text>}
 							{showAnswer ? (
 								<View style={styles.answerBox}>
 									<Text style={styles.answerEyebrow}>CORRECT ANSWER</Text>
 									<Text style={styles.answerContent}>
-										{activeStudyDeck.cards[currentCardIndex]?.back}
+										{currentCard?.back}
 									</Text>
 								</View>
 							) : (
-								<Pressable style={styles.revealBtn} onPress={() => setShowAnswer(true)}>
-									<Ionicons name="eye-outline" size={18} color={brand.colors.ink} />
+								<Pressable style={styles.revealBtn} onPress={() => { speech.stop(); setShowAnswer(true) }}>
+									<Ionicons name="eye-outline" size={18} color={colors.ink} />
 									<Text style={styles.revealBtnText}>Reveal Answer</Text>
 								</Pressable>
 							)}
@@ -259,11 +273,11 @@ export default function FlashcardDecksScreen() {
 							{showAnswer && (
 								<View style={styles.ratingRow}>
 									<Pressable style={styles.ratingBtnAgain} onPress={() => handleDeckReview(false)}>
-										<Ionicons name="refresh-outline" size={16} color={brand.colors.ink} />
+										<Ionicons name="refresh-outline" size={16} color={colors.ink} />
 										<Text style={styles.ratingBtnText}>Needs Review</Text>
 									</Pressable>
 									<Pressable style={styles.ratingBtnGood} onPress={() => handleDeckReview(true)}>
-										<Ionicons name="checkmark-circle-outline" size={16} color={brand.colors.ink} />
+										<Ionicons name="checkmark-circle-outline" size={16} color={colors.ink} />
 										<Text style={styles.ratingBtnText}>Mastered (+15 XP)</Text>
 									</Pressable>
 								</View>
@@ -279,7 +293,7 @@ export default function FlashcardDecksScreen() {
 const styles = StyleSheet.create({
 	container: {
 		flex: 1,
-		backgroundColor: brand.colors.canvas
+		backgroundColor: colors.canvas
 	},
 	header: {
 		flexDirection: 'row',
@@ -293,36 +307,33 @@ const styles = StyleSheet.create({
 		flex: 1,
 		marginLeft: 8
 	},
-	headerTitle: {
-		fontSize: 18,
-		fontWeight: '800',
-		color: brand.colors.ink
-	},
+	headerTitle: { ...workspaceHeading, fontSize: 28, lineHeight: 35 },
 	headerSubtitle: {
 		fontSize: 12,
-		color: brand.colors.inkSoft,
+		color: colors.inkSoft,
 		marginTop: 2
 	},
 	addBtn: {
 		width: 40,
 		height: 40,
 		borderRadius: 20,
-		backgroundColor: brand.colors.primary,
+		backgroundColor: colors.primary,
 		alignItems: 'center',
 		justifyContent: 'center',
 		...shadows.soft
 	},
 	scrollContent: {
+		...workspaceContent,
 		paddingHorizontal: 20,
 		paddingTop: 8,
 		paddingBottom: 48,
 		gap: 14
 	},
 	deckCard: {
-		backgroundColor: brand.colors.surface,
+		backgroundColor: colors.surface,
 		borderRadius: 20,
 		borderWidth: 1,
-		borderColor: brand.colors.border,
+		borderColor: colors.border,
 		padding: 16,
 		...shadows.soft
 	},
@@ -343,16 +354,16 @@ const styles = StyleSheet.create({
 	deckTitle: {
 		fontSize: 16,
 		fontWeight: '800',
-		color: brand.colors.ink
+		color: colors.ink
 	},
 	deckSubject: {
 		fontSize: 12,
-		color: brand.colors.inkSoft,
+		color: colors.inkSoft,
 		marginTop: 2
 	},
 	dueBadge: {
 		alignItems: 'center',
-		backgroundColor: brand.colors.surfaceSoft,
+		backgroundColor: colors.surfaceSoft,
 		paddingHorizontal: 12,
 		paddingVertical: 6,
 		borderRadius: 12
@@ -360,17 +371,17 @@ const styles = StyleSheet.create({
 	dueNumber: {
 		fontSize: 16,
 		fontWeight: '900',
-		color: brand.colors.ink
+		color: colors.ink
 	},
 	dueLabel: {
 		fontSize: 9,
 		fontWeight: '800',
-		color: brand.colors.inkSoft,
+		color: colors.inkSoft,
 		letterSpacing: 0.5
 	},
 	masteryTrack: {
 		height: 6,
-		backgroundColor: brand.colors.surfaceSoft,
+		backgroundColor: colors.surfaceSoft,
 		borderRadius: 3,
 		overflow: 'hidden',
 		marginBottom: 6
@@ -381,7 +392,7 @@ const styles = StyleSheet.create({
 	},
 	masteryText: {
 		fontSize: 11,
-		color: brand.colors.inkSoft,
+		color: colors.inkSoft,
 		fontWeight: '700',
 		marginBottom: 12
 	},
@@ -395,16 +406,17 @@ const styles = StyleSheet.create({
 		alignItems: 'center',
 		justifyContent: 'center',
 		gap: 6,
-		backgroundColor: brand.colors.surfaceSoft,
+		backgroundColor: colors.surfaceSoft,
 		borderRadius: 12,
 		paddingVertical: 10
 	},
 	addCardBtnText: {
 		fontSize: 12,
 		fontWeight: '800',
-		color: brand.colors.ink
+		color: colors.ink
 	},
 	studyBtn: {
+		backgroundColor: colors.action,
 		flex: 1.1,
 		flexDirection: 'row',
 		alignItems: 'center',
@@ -416,15 +428,15 @@ const styles = StyleSheet.create({
 	studyBtnText: {
 		fontSize: 12,
 		fontWeight: '800',
-		color: brand.colors.ink
+		color: colors.onAction
 	},
 	modalBackdrop: {
 		flex: 1,
-		backgroundColor: 'rgba(10,25,20,0.6)',
+		backgroundColor: 'rgba(23,17,14,0.6)',
 		justifyContent: 'flex-end'
 	},
 	modalCard: {
-		backgroundColor: brand.colors.surface,
+		backgroundColor: colors.surface,
 		borderTopLeftRadius: 28,
 		borderTopRightRadius: 28,
 		padding: 24,
@@ -439,29 +451,29 @@ const styles = StyleSheet.create({
 	modalHeaderTitle: {
 		fontSize: 18,
 		fontWeight: '900',
-		color: brand.colors.ink
+		color: colors.ink
 	},
 	closeBtn: {
 		width: 32,
 		height: 32,
 		borderRadius: 16,
-		backgroundColor: brand.colors.surfaceSoft,
+		backgroundColor: colors.surfaceSoft,
 		alignItems: 'center',
 		justifyContent: 'center'
 	},
 	inputField: {
-		backgroundColor: brand.colors.canvas,
+		backgroundColor: colors.canvas,
 		borderWidth: 1,
-		borderColor: brand.colors.border,
+		borderColor: colors.border,
 		borderRadius: 14,
 		paddingHorizontal: 14,
 		paddingVertical: 12,
 		fontSize: 14,
-		color: brand.colors.ink,
+		color: colors.ink,
 		marginBottom: 12
 	},
 	createDeckBtn: {
-		backgroundColor: brand.colors.primary,
+		backgroundColor: colors.primary,
 		paddingVertical: 15,
 		borderRadius: 16,
 		alignItems: 'center',
@@ -471,11 +483,11 @@ const styles = StyleSheet.create({
 	createDeckBtnText: {
 		fontSize: 14,
 		fontWeight: '800',
-		color: brand.colors.ink
+		color: colors.onAction
 	},
 	studyBackdrop: {
 		flex: 1,
-		backgroundColor: 'rgba(10,25,20,0.7)',
+		backgroundColor: 'rgba(23,17,14,0.7)',
 		justifyContent: 'center',
 		alignItems: 'center',
 		paddingHorizontal: 20
@@ -483,7 +495,7 @@ const styles = StyleSheet.create({
 	studyCard: {
 		width: '100%',
 		maxWidth: 380,
-		backgroundColor: brand.colors.surface,
+		backgroundColor: colors.surface,
 		borderRadius: 24,
 		padding: 20,
 		...shadows.card
@@ -497,55 +509,57 @@ const styles = StyleSheet.create({
 	studyDeckLabel: {
 		fontSize: 13,
 		fontWeight: '800',
-		color: brand.colors.primary,
+		color: colors.primary,
 		textTransform: 'uppercase',
 		letterSpacing: 0.8
 	},
 	studyCounter: {
 		fontSize: 13,
 		fontWeight: '800',
-		color: brand.colors.inkSoft
+		color: colors.inkSoft
 	},
+	narration: { flexDirection: 'row', alignItems: 'center', gap: 12, marginBottom: 8 },
+	listen: { flexDirection: 'row', gap: 6, alignItems: 'center', minHeight: 44 },
 	cardPromptBox: {
-		backgroundColor: brand.colors.canvas,
+		backgroundColor: colors.canvas,
 		borderRadius: 18,
 		borderWidth: 1,
-		borderColor: brand.colors.border,
+		borderColor: colors.border,
 		padding: 18,
 		marginBottom: 14
 	},
 	promptEyebrow: {
 		fontSize: 10,
 		fontWeight: '800',
-		color: brand.colors.inkSoft,
+		color: colors.inkSoft,
 		letterSpacing: 1,
 		marginBottom: 6
 	},
 	promptQuestion: {
 		fontSize: 18,
 		fontWeight: '900',
-		color: brand.colors.ink,
+		color: colors.ink,
 		lineHeight: 25
 	},
 	answerBox: {
-		backgroundColor: brand.colors.surfaceSoft,
+		backgroundColor: colors.surfaceSoft,
 		borderRadius: 18,
 		borderWidth: 1,
-		borderColor: brand.colors.border,
+		borderColor: colors.border,
 		padding: 18,
 		marginBottom: 16
 	},
 	answerEyebrow: {
 		fontSize: 10,
 		fontWeight: '800',
-		color: brand.colors.primary,
+		color: colors.primary,
 		letterSpacing: 1,
 		marginBottom: 6
 	},
 	answerContent: {
 		fontSize: 15,
 		fontWeight: '700',
-		color: brand.colors.ink,
+		color: colors.ink,
 		lineHeight: 22
 	},
 	revealBtn: {
@@ -553,7 +567,7 @@ const styles = StyleSheet.create({
 		alignItems: 'center',
 		justifyContent: 'center',
 		gap: 6,
-		backgroundColor: brand.colors.surfaceSoft,
+		backgroundColor: colors.surfaceSoft,
 		borderRadius: 16,
 		paddingVertical: 14,
 		marginBottom: 8
@@ -561,7 +575,7 @@ const styles = StyleSheet.create({
 	revealBtnText: {
 		fontSize: 14,
 		fontWeight: '800',
-		color: brand.colors.ink
+		color: colors.ink
 	},
 	ratingRow: {
 		flexDirection: 'row',
@@ -573,9 +587,9 @@ const styles = StyleSheet.create({
 		alignItems: 'center',
 		justifyContent: 'center',
 		gap: 6,
-		backgroundColor: brand.colors.canvas,
+		backgroundColor: colors.canvas,
 		borderWidth: 1,
-		borderColor: brand.colors.border,
+		borderColor: colors.border,
 		borderRadius: 14,
 		paddingVertical: 13
 	},
@@ -585,13 +599,13 @@ const styles = StyleSheet.create({
 		alignItems: 'center',
 		justifyContent: 'center',
 		gap: 6,
-		backgroundColor: brand.colors.primary,
+		backgroundColor: colors.surfaceRaised,
 		borderRadius: 14,
 		paddingVertical: 13
 	},
 	ratingBtnText: {
 		fontSize: 13,
 		fontWeight: '800',
-		color: brand.colors.ink
+		color: colors.ink
 	}
 })

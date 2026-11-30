@@ -25,7 +25,7 @@ export function applyAIGuardrails(rawOutput: string): GuardrailResult {
 				safe: false,
 				isDistressDetected: true,
 				moderatedText:
-					'We care about your wellbeing more than any exam or streak. If you are feeling overwhelmed or in distress, please connect with a compassionate professional right now. Tele-MANAS (14416) or 988 Crisis Lifeline are free, confidential, and open 24/7.'
+					'Your wellbeing matters more than any exam or streak. If you are in immediate danger, contact local emergency services. You can find UK support in Wellbeing.'
 			}
 		}
 	}

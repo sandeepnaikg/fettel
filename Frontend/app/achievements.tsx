@@ -2,9 +2,9 @@ import React, { useState } from 'react'
 import { View, Text, StyleSheet, ScrollView, Pressable, Alert } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
 import { Ionicons } from '@expo/vector-icons'
-import { brand, shadows } from '@/constants/brand'
+import { workspaceColors as colors, workspaceHeading, workspaceShadows as shadows } from '@/constants/workspace-theme'
 import { useAppContext } from '@/context/AppContext'
-import { OnboardingBackground } from '@/components/onboarding-background'
+import { WorkspaceBackdrop } from '@/components/workspace-appearance'
 import { HeaderNavButton } from '@/components/header-nav-button'
 
 export default function AchievementsScreen() {
@@ -20,12 +20,12 @@ export default function AchievementsScreen() {
 
 	return (
 		<SafeAreaView style={styles.container}>
-			<OnboardingBackground />
+			<WorkspaceBackdrop />
 			<View style={styles.header}>
-				<HeaderNavButton icon="arrow-back" fallbackHref="/(tabs)" />
+				<HeaderNavButton icon="arrow-back" fallbackHref="/dashboard" />
 				<Text style={styles.headerTitle}>Achievements & Ranks</Text>
 				<View style={styles.xpPill}>
-					<Ionicons name="sparkles" size={14} color={brand.colors.primary} />
+					<Ionicons name="sparkles" size={14} color={colors.primary} />
 					<Text style={styles.xpPillText}>{xp} XP</Text>
 				</View>
 			</View>
@@ -102,7 +102,7 @@ export default function AchievementsScreen() {
 										<Ionicons
 											name={badge.icon as any}
 											size={28}
-											color={badge.unlocked ? brand.colors.primary : brand.colors.inkSoft}
+											color={badge.unlocked ? colors.primary : colors.inkSoft}
 										/>
 									</View>
 									<Text style={styles.badgeTitle}>{badge.title}</Text>
@@ -110,7 +110,7 @@ export default function AchievementsScreen() {
 
 									{badge.unlocked ? (
 										<View style={styles.unlockedTag}>
-											<Ionicons name="checkmark-circle" size={12} color={brand.colors.primary} />
+											<Ionicons name="checkmark-circle" size={12} color={colors.primary} />
 											<Text style={styles.unlockedTagText}>Unlocked</Text>
 										</View>
 									) : (
@@ -143,7 +143,7 @@ export default function AchievementsScreen() {
 										</View>
 										{quest.completed ? (
 											<View style={styles.questDonePill}>
-												<Ionicons name="checkmark-circle" size={16} color={brand.colors.primary} />
+												<Ionicons name="checkmark-circle" size={16} color={colors.primary} />
 												<Text style={styles.questDoneText}>Done</Text>
 											</View>
 										) : (
@@ -194,7 +194,7 @@ export default function AchievementsScreen() {
 												<Ionicons
 													name={isDone ? 'flame' : 'ellipse-outline'}
 													size={18}
-													color={isDone ? '#e67e22' : brand.colors.border}
+													color={isDone ? '#e67e22' : colors.border}
 												/>
 											</View>
 											<Text style={styles.dayColLabel}>{day}</Text>
@@ -213,7 +213,7 @@ export default function AchievementsScreen() {
 const styles = StyleSheet.create({
 	container: {
 		flex: 1,
-		backgroundColor: brand.colors.canvas
+		backgroundColor: colors.canvas
 	},
 	header: {
 		flexDirection: 'row',
@@ -224,17 +224,17 @@ const styles = StyleSheet.create({
 		paddingBottom: 10
 	},
 	headerTitle: {
-		fontSize: 18,
-		fontWeight: '800',
-		color: brand.colors.ink
+		...workspaceHeading,
+		fontSize: 26,
+		lineHeight: 32
 	},
 	xpPill: {
 		flexDirection: 'row',
 		alignItems: 'center',
 		gap: 6,
-		backgroundColor: brand.colors.surface,
+		backgroundColor: colors.surface,
 		borderWidth: 1,
-		borderColor: brand.colors.border,
+		borderColor: colors.border,
 		paddingHorizontal: 12,
 		paddingVertical: 6,
 		borderRadius: 999
@@ -242,14 +242,14 @@ const styles = StyleSheet.create({
 	xpPillText: {
 		fontSize: 12,
 		fontWeight: '800',
-		color: brand.colors.ink
+		color: colors.ink
 	},
 	levelCard: {
-		backgroundColor: brand.colors.surface,
+		backgroundColor: colors.surface,
 		marginHorizontal: 20,
 		borderRadius: 24,
 		borderWidth: 1,
-		borderColor: brand.colors.border,
+		borderColor: colors.border,
 		padding: 18,
 		marginBottom: 12,
 		...shadows.soft
@@ -264,14 +264,14 @@ const styles = StyleSheet.create({
 		width: 48,
 		height: 48,
 		borderRadius: 24,
-		backgroundColor: brand.colors.primary,
+		backgroundColor: colors.surfaceRaised,
 		alignItems: 'center',
 		justifyContent: 'center'
 	},
 	levelNumber: {
 		fontSize: 22,
 		fontWeight: '900',
-		color: brand.colors.ink
+		color: colors.ink
 	},
 	levelInfo: {
 		flex: 1
@@ -279,15 +279,15 @@ const styles = StyleSheet.create({
 	rankTitle: {
 		fontSize: 17,
 		fontWeight: '900',
-		color: brand.colors.ink
+		color: colors.ink
 	},
 	rankSub: {
 		fontSize: 12,
-		color: brand.colors.inkSoft,
+		color: colors.inkSoft,
 		marginTop: 2
 	},
 	flameWrap: {
-		backgroundColor: brand.colors.surfaceSoft,
+		backgroundColor: colors.surfaceSoft,
 		paddingHorizontal: 10,
 		paddingVertical: 6,
 		borderRadius: 999
@@ -295,17 +295,17 @@ const styles = StyleSheet.create({
 	flameText: {
 		fontSize: 13,
 		fontWeight: '800',
-		color: brand.colors.ink
+		color: colors.ink
 	},
 	progressBarTrack: {
 		height: 8,
-		backgroundColor: brand.colors.surfaceSoft,
+		backgroundColor: colors.surfaceSoft,
 		borderRadius: 4,
 		overflow: 'hidden'
 	},
 	progressBarFill: {
 		height: '100%',
-		backgroundColor: brand.colors.primary,
+		backgroundColor: colors.primary,
 		borderRadius: 4
 	},
 	progressLabels: {
@@ -315,14 +315,14 @@ const styles = StyleSheet.create({
 	},
 	progressLabelText: {
 		fontSize: 11,
-		color: brand.colors.inkSoft,
+		color: colors.inkSoft,
 		fontWeight: '600'
 	},
 	segmentedRow: {
 		flexDirection: 'row',
 		marginHorizontal: 20,
 		marginBottom: 12,
-		backgroundColor: brand.colors.surfaceSoft,
+		backgroundColor: colors.surfaceSoft,
 		borderRadius: 999,
 		padding: 4
 	},
@@ -333,16 +333,16 @@ const styles = StyleSheet.create({
 		alignItems: 'center'
 	},
 	segmentBtnActive: {
-		backgroundColor: brand.colors.surface,
+		backgroundColor: colors.surface,
 		...shadows.soft
 	},
 	segmentText: {
 		fontSize: 12,
 		fontWeight: '700',
-		color: brand.colors.inkSoft
+		color: colors.inkSoft
 	},
 	segmentTextActive: {
-		color: brand.colors.ink
+		color: colors.ink
 	},
 	scrollContent: {
 		paddingHorizontal: 20,
@@ -356,17 +356,17 @@ const styles = StyleSheet.create({
 	},
 	badgeCard: {
 		width: '48%',
-		backgroundColor: brand.colors.surface,
+		backgroundColor: colors.surface,
 		borderRadius: 20,
 		borderWidth: 1,
-		borderColor: brand.colors.border,
+		borderColor: colors.border,
 		padding: 16,
 		alignItems: 'center',
 		...shadows.soft
 	},
 	badgeCardLocked: {
 		opacity: 0.65,
-		backgroundColor: 'rgba(255,255,255,0.7)'
+		backgroundColor: colors.surfaceSoft
 	},
 	badgeIconCircle: {
 		width: 56,
@@ -377,21 +377,21 @@ const styles = StyleSheet.create({
 		marginBottom: 10
 	},
 	badgeIconCircleUnlocked: {
-		backgroundColor: brand.colors.surfaceSoft
+		backgroundColor: colors.surfaceSoft
 	},
 	badgeIconCircleLocked: {
-		backgroundColor: brand.colors.canvas
+		backgroundColor: colors.canvas
 	},
 	badgeTitle: {
 		fontSize: 14,
 		fontWeight: '800',
-		color: brand.colors.ink,
+		color: colors.ink,
 		textAlign: 'center',
 		marginBottom: 4
 	},
 	badgeDesc: {
 		fontSize: 11,
-		color: brand.colors.inkSoft,
+		color: colors.inkSoft,
 		textAlign: 'center',
 		lineHeight: 16,
 		marginBottom: 10
@@ -400,7 +400,7 @@ const styles = StyleSheet.create({
 		flexDirection: 'row',
 		alignItems: 'center',
 		gap: 4,
-		backgroundColor: brand.colors.surfaceSoft,
+		backgroundColor: colors.surfaceSoft,
 		paddingHorizontal: 8,
 		paddingVertical: 4,
 		borderRadius: 999
@@ -408,7 +408,7 @@ const styles = StyleSheet.create({
 	unlockedTagText: {
 		fontSize: 11,
 		fontWeight: '800',
-		color: brand.colors.primary
+		color: colors.primary
 	},
 	badgeProgressWrap: {
 		width: '100%',
@@ -417,17 +417,17 @@ const styles = StyleSheet.create({
 	badgeProgressTrack: {
 		width: '100%',
 		height: 4,
-		backgroundColor: brand.colors.surfaceSoft,
+		backgroundColor: colors.surfaceSoft,
 		borderRadius: 2,
 		overflow: 'hidden'
 	},
 	badgeProgressFill: {
 		height: '100%',
-		backgroundColor: brand.colors.inkSoft
+		backgroundColor: colors.inkSoft
 	},
 	badgeProgressText: {
 		fontSize: 10,
-		color: brand.colors.inkSoft,
+		color: colors.inkSoft,
 		marginTop: 4,
 		fontWeight: '700'
 	},
@@ -437,14 +437,14 @@ const styles = StyleSheet.create({
 	sectionHeading: {
 		fontSize: 14,
 		fontWeight: '800',
-		color: brand.colors.ink,
+		color: colors.ink,
 		marginBottom: 6
 	},
 	questCard: {
-		backgroundColor: brand.colors.surface,
+		backgroundColor: colors.surface,
 		borderRadius: 18,
 		borderWidth: 1,
-		borderColor: brand.colors.border,
+		borderColor: colors.border,
 		padding: 16,
 		...shadows.soft
 	},
@@ -460,19 +460,19 @@ const styles = StyleSheet.create({
 	questTitle: {
 		fontSize: 14,
 		fontWeight: '800',
-		color: brand.colors.ink
+		color: colors.ink
 	},
 	questReward: {
 		fontSize: 12,
 		fontWeight: '700',
-		color: brand.colors.primary,
+		color: colors.primary,
 		marginTop: 2
 	},
 	questDonePill: {
 		flexDirection: 'row',
 		alignItems: 'center',
 		gap: 4,
-		backgroundColor: brand.colors.surfaceSoft,
+		backgroundColor: colors.surfaceSoft,
 		paddingHorizontal: 10,
 		paddingVertical: 5,
 		borderRadius: 999
@@ -480,12 +480,12 @@ const styles = StyleSheet.create({
 	questDoneText: {
 		fontSize: 12,
 		fontWeight: '800',
-		color: brand.colors.primary
+		color: colors.primary
 	},
 	claimBtn: {
-		backgroundColor: brand.colors.canvas,
+		backgroundColor: colors.canvas,
 		borderWidth: 1,
-		borderColor: brand.colors.border,
+		borderColor: colors.border,
 		paddingHorizontal: 12,
 		paddingVertical: 6,
 		borderRadius: 999
@@ -493,21 +493,21 @@ const styles = StyleSheet.create({
 	claimBtnText: {
 		fontSize: 11,
 		fontWeight: '700',
-		color: brand.colors.inkSoft
+		color: colors.inkSoft
 	},
 	questTrack: {
 		height: 6,
-		backgroundColor: brand.colors.surfaceSoft,
+		backgroundColor: colors.surfaceSoft,
 		borderRadius: 3,
 		overflow: 'hidden'
 	},
 	questFill: {
 		height: '100%',
-		backgroundColor: brand.colors.primary
+		backgroundColor: colors.primary
 	},
 	questProgressLabel: {
 		fontSize: 11,
-		color: brand.colors.inkSoft,
+		color: colors.inkSoft,
 		fontWeight: '600',
 		marginTop: 6
 	},
@@ -515,10 +515,10 @@ const styles = StyleSheet.create({
 		gap: 14
 	},
 	streakBanner: {
-		backgroundColor: brand.colors.surface,
+		backgroundColor: colors.surface,
 		borderRadius: 24,
 		borderWidth: 1,
-		borderColor: brand.colors.border,
+		borderColor: colors.border,
 		padding: 24,
 		alignItems: 'center',
 		...shadows.soft
@@ -531,28 +531,28 @@ const styles = StyleSheet.create({
 	streakBannerHeading: {
 		fontSize: 18,
 		fontWeight: '900',
-		color: brand.colors.ink,
+		color: colors.ink,
 		marginTop: 4,
 		marginBottom: 8
 	},
 	streakBannerBody: {
 		fontSize: 13,
-		color: brand.colors.inkSoft,
+		color: colors.inkSoft,
 		textAlign: 'center',
 		lineHeight: 19
 	},
 	streakCard: {
-		backgroundColor: brand.colors.surface,
+		backgroundColor: colors.surface,
 		borderRadius: 20,
 		borderWidth: 1,
-		borderColor: brand.colors.border,
+		borderColor: colors.border,
 		padding: 18,
 		...shadows.soft
 	},
 	cardHeading: {
 		fontSize: 15,
 		fontWeight: '800',
-		color: brand.colors.ink,
+		color: colors.ink,
 		marginBottom: 14
 	},
 	dayCirclesRow: {
@@ -567,11 +567,11 @@ const styles = StyleSheet.create({
 		width: 38,
 		height: 38,
 		borderRadius: 19,
-		backgroundColor: brand.colors.canvas,
+		backgroundColor: colors.canvas,
 		alignItems: 'center',
 		justifyContent: 'center',
 		borderWidth: 1,
-		borderColor: brand.colors.border
+		borderColor: colors.border
 	},
 	dayCircleDone: {
 		backgroundColor: 'rgba(230, 126, 34, 0.15)',
@@ -580,6 +580,6 @@ const styles = StyleSheet.create({
 	dayColLabel: {
 		fontSize: 11,
 		fontWeight: '700',
-		color: brand.colors.inkSoft
+		color: colors.inkSoft
 	}
 })

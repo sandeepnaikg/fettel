@@ -3,8 +3,8 @@ import { View, Text, StyleSheet, ScrollView, Pressable, Linking, Alert, Platform
 import { SafeAreaView } from 'react-native-safe-area-context'
 import { router } from 'expo-router'
 import { Ionicons } from '@expo/vector-icons'
-import { brand, shadows } from '@/constants/brand'
-import { OnboardingBackground } from '@/components/onboarding-background'
+import { workspaceColors as colors, workspaceHeading, workspaceShadows as shadows } from '@/constants/workspace-theme'
+import { WorkspaceBackdrop } from '@/components/workspace-appearance'
 import { HeaderNavButton } from '@/components/header-nav-button'
 import { scheduleNotification } from '@/lib/notifications'
 
@@ -181,9 +181,9 @@ export default function KeepAliveScreen() {
 
 	return (
 		<SafeAreaView style={styles.container}>
-			<OnboardingBackground />
+			<WorkspaceBackdrop />
 			<View style={styles.header}>
-				<HeaderNavButton icon="arrow-back" fallbackHref="/(tabs)" />
+				<HeaderNavButton icon="arrow-back" fallbackHref="/dashboard" />
 				<Text style={styles.headerTitle}>Keep Sage Mode Alive</Text>
 				<View style={{ width: 42 }} />
 			</View>
@@ -192,7 +192,7 @@ export default function KeepAliveScreen() {
 				{/* Why This Matters Hero */}
 				<View style={styles.heroCard}>
 					<View style={styles.heroTop}>
-						<Ionicons name="battery-charging-outline" size={26} color={brand.colors.primary} />
+						<Ionicons name="battery-charging-outline" size={26} color={colors.primary} />
 						<Text style={styles.heroBadge}>OEM BATTERY SURVIVAL GUIDE</Text>
 					</View>
 					<Text style={styles.heroTitle}>Prevent Android From Killing Your Timers</Text>
@@ -201,7 +201,7 @@ export default function KeepAliveScreen() {
 					</Text>
 
 					<Pressable style={styles.openSettingsBtn} onPress={handleOpenSystemSettings}>
-						<Ionicons name="settings-outline" size={16} color={brand.colors.ink} />
+						<Ionicons name="settings-outline" size={16} color={colors.ink} />
 						<Text style={styles.openSettingsBtnText}>Open Sage Mode App Settings</Text>
 					</Pressable>
 				</View>
@@ -255,7 +255,7 @@ export default function KeepAliveScreen() {
 				{/* 10-Second Diagnostic Test */}
 				<View style={styles.testCard}>
 					<View style={styles.testTop}>
-						<Ionicons name="timer-outline" size={22} color={brand.colors.primary} />
+						<Ionicons name="timer-outline" size={22} color={colors.primary} />
 						<Text style={styles.testTitle}>Verify Background Survival</Text>
 					</View>
 					<Text style={styles.testDesc}>
@@ -263,7 +263,7 @@ export default function KeepAliveScreen() {
 					</Text>
 
 					<Pressable style={styles.testBtn} onPress={handleTestAlarm} disabled={isTesting}>
-						<Ionicons name="play" size={16} color={brand.colors.ink} />
+						<Ionicons name="play" size={16} color={colors.ink} />
 						<Text style={styles.testBtnText}>{isTesting ? 'Scheduling...' : 'Run 8s Background Test'}</Text>
 					</Pressable>
 				</View>
@@ -275,7 +275,7 @@ export default function KeepAliveScreen() {
 const styles = StyleSheet.create({
 	container: {
 		flex: 1,
-		backgroundColor: brand.colors.canvas
+		backgroundColor: colors.canvas
 	},
 	header: {
 		flexDirection: 'row',
@@ -286,9 +286,9 @@ const styles = StyleSheet.create({
 		paddingBottom: 12
 	},
 	headerTitle: {
-		fontSize: 18,
-		fontWeight: '800',
-		color: brand.colors.ink
+		...workspaceHeading,
+		fontSize: 26,
+		lineHeight: 32
 	},
 	scrollContent: {
 		paddingHorizontal: 20,
@@ -296,10 +296,10 @@ const styles = StyleSheet.create({
 		paddingBottom: 40
 	},
 	heroCard: {
-		backgroundColor: brand.colors.surface,
+		backgroundColor: colors.surface,
 		borderRadius: 24,
 		borderWidth: 1,
-		borderColor: brand.colors.border,
+		borderColor: colors.border,
 		padding: 20,
 		marginBottom: 20,
 		...shadows.soft
@@ -313,19 +313,19 @@ const styles = StyleSheet.create({
 	heroBadge: {
 		fontSize: 11,
 		fontWeight: '900',
-		color: brand.colors.primary,
+		color: colors.primary,
 		letterSpacing: 0.8
 	},
 	heroTitle: {
 		fontSize: 19,
 		fontWeight: '900',
-		color: brand.colors.ink,
+		color: colors.ink,
 		marginBottom: 8
 	},
 	heroSub: {
 		fontSize: 13,
 		lineHeight: 19,
-		color: brand.colors.inkSoft,
+		color: colors.inkSoft,
 		marginBottom: 16
 	},
 	openSettingsBtn: {
@@ -333,19 +333,19 @@ const styles = StyleSheet.create({
 		alignItems: 'center',
 		justifyContent: 'center',
 		gap: 8,
-		backgroundColor: brand.colors.primary,
+		backgroundColor: colors.surfaceRaised,
 		paddingVertical: 14,
 		borderRadius: 16
 	},
 	openSettingsBtnText: {
 		fontSize: 14,
 		fontWeight: '800',
-		color: brand.colors.ink
+		color: colors.ink
 	},
 	sectionHeader: {
 		fontSize: 16,
 		fontWeight: '800',
-		color: brand.colors.ink,
+		color: colors.ink,
 		marginBottom: 10
 	},
 	brandRow: {
@@ -356,29 +356,29 @@ const styles = StyleSheet.create({
 	brandChip: {
 		paddingHorizontal: 16,
 		paddingVertical: 10,
-		backgroundColor: brand.colors.surface,
+		backgroundColor: colors.surface,
 		borderRadius: 14,
 		borderWidth: 1,
-		borderColor: brand.colors.border
+		borderColor: colors.border
 	},
 	brandChipActive: {
-		backgroundColor: brand.colors.primarySoft,
-		borderColor: brand.colors.primary
+		backgroundColor: colors.primarySoft,
+		borderColor: colors.primary
 	},
 	brandChipText: {
 		fontSize: 13,
 		fontWeight: '700',
-		color: brand.colors.inkSoft
+		color: colors.inkSoft
 	},
 	brandChipTextActive: {
-		color: brand.colors.ink,
+		color: colors.ink,
 		fontWeight: '800'
 	},
 	guideCard: {
-		backgroundColor: brand.colors.surface,
+		backgroundColor: colors.surface,
 		borderRadius: 24,
 		borderWidth: 1,
-		borderColor: brand.colors.border,
+		borderColor: colors.border,
 		padding: 20,
 		marginBottom: 20,
 		...shadows.soft
@@ -389,21 +389,21 @@ const styles = StyleSheet.create({
 		justifyContent: 'space-between',
 		marginBottom: 16,
 		borderBottomWidth: 1,
-		borderBottomColor: brand.colors.border,
+		borderBottomColor: colors.border,
 		paddingBottom: 12
 	},
 	guideTitle: {
 		fontSize: 18,
 		fontWeight: '800',
-		color: brand.colors.ink
+		color: colors.ink
 	},
 	guideSub: {
 		fontSize: 12,
-		color: brand.colors.inkSoft,
+		color: colors.inkSoft,
 		marginTop: 2
 	},
 	guideBadge: {
-		backgroundColor: brand.colors.surfaceSoft,
+		backgroundColor: colors.surfaceSoft,
 		paddingHorizontal: 10,
 		paddingVertical: 4,
 		borderRadius: 999
@@ -411,7 +411,7 @@ const styles = StyleSheet.create({
 	guideBadgeText: {
 		fontSize: 11,
 		fontWeight: '800',
-		color: brand.colors.primary
+		color: colors.primary
 	},
 	stepsList: {
 		gap: 16
@@ -424,7 +424,7 @@ const styles = StyleSheet.create({
 		width: 28,
 		height: 28,
 		borderRadius: 14,
-		backgroundColor: brand.colors.surfaceSoft,
+		backgroundColor: colors.surfaceSoft,
 		alignItems: 'center',
 		justifyContent: 'center',
 		marginTop: 2
@@ -432,7 +432,7 @@ const styles = StyleSheet.create({
 	stepNum: {
 		fontSize: 13,
 		fontWeight: '900',
-		color: brand.colors.primary
+		color: colors.primary
 	},
 	stepCopy: {
 		flex: 1
@@ -440,19 +440,19 @@ const styles = StyleSheet.create({
 	stepTitle: {
 		fontSize: 14,
 		fontWeight: '800',
-		color: brand.colors.ink,
+		color: colors.ink,
 		marginBottom: 4
 	},
 	stepInstruction: {
 		fontSize: 13,
 		lineHeight: 18,
-		color: brand.colors.inkSoft
+		color: colors.inkSoft
 	},
 	testCard: {
-		backgroundColor: brand.colors.surfaceSoft,
+		backgroundColor: colors.surfaceSoft,
 		borderRadius: 20,
 		borderWidth: 1,
-		borderColor: brand.colors.border,
+		borderColor: colors.border,
 		padding: 18
 	},
 	testTop: {
@@ -464,12 +464,12 @@ const styles = StyleSheet.create({
 	testTitle: {
 		fontSize: 16,
 		fontWeight: '800',
-		color: brand.colors.ink
+		color: colors.ink
 	},
 	testDesc: {
 		fontSize: 12,
 		lineHeight: 18,
-		color: brand.colors.inkSoft,
+		color: colors.inkSoft,
 		marginBottom: 14
 	},
 	testBtn: {
@@ -477,15 +477,15 @@ const styles = StyleSheet.create({
 		alignItems: 'center',
 		justifyContent: 'center',
 		gap: 8,
-		backgroundColor: brand.colors.surface,
+		backgroundColor: colors.surface,
 		borderWidth: 1,
-		borderColor: brand.colors.border,
+		borderColor: colors.border,
 		paddingVertical: 12,
 		borderRadius: 14
 	},
 	testBtnText: {
 		fontSize: 13,
 		fontWeight: '800',
-		color: brand.colors.ink
+		color: colors.ink
 	}
 })

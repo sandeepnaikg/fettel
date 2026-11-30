@@ -1,24 +1,13 @@
 import { LEARNING_TRACKS, type LearningTrackId } from '@/constants/learning';
 import { prepareStudySource } from './source-ingestion';
 import { sanitizeAIGeneratedText } from '@/lib/ai-guardrails';
+import { cardsFromNotes, type StudyCardDraft, type StudyPack } from './study-card-drafts';
+import { fetchTaraStudyPack, readTaraSession, requestTaraGuidance } from './tara-api';
 
 export type StudySourceType = 'youtube' | 'pdf' | 'transcript' | 'topic';
 export type ExplainLevel = 'school' | 'beginner' | 'intermediate' | 'advanced';
 
 type SourceResult = 'ai' | 'fallback';
-
-interface GeminiPartText {
-  text: string;
-}
-
-interface GeminiPartInlineData {
-  inlineData: {
-    mimeType: string;
-    data: string;
-  };
-}
-
-type GeminiPart = GeminiPartText | GeminiPartInlineData;
 
 export interface ChapterPlanRequest {
   trackId?: LearningTrackId;
@@ -45,8 +34,6 @@ export interface DoubtResult {
   keyPoints: string[];
   source: SourceResult;
 }
-
-const MODEL_NAME = 'gemini-2.5-flash';
 
 function getTrackLabel(trackId?: LearningTrackId) {
   if (!trackId) return 'General';
@@ -91,35 +78,72 @@ function parseArray(text: string): string[] {
   return sanitizeLines(trimmed.split(/\r?\n/));
 }
 
-async function callGemini(parts: GeminiPart[], apiKey: string) {
-  const response = await fetch(
-    `https://generativelanguage.googleapis.com/v1beta/models/${MODEL_NAME}:generateContent?key=${apiKey}`,
-    {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        contents: [{ role: 'user', parts }],
-        generationConfig: {
-          temperature: 0.35,
-          topP: 0.9,
-          maxOutputTokens: 700,
-        },
-      }),
-    }
-  );
+interface StudyPackInput {
+  mode: 'notes' | 'schedule' | 'recording';
+  topic: string;
+  text: string;
+  attachment?: { name: string; mimeType: string; data: string };
+}
 
-  const data = await response.json();
-  if (!response.ok) {
-    throw new Error(data?.error?.message ?? 'AI request failed');
+function cleanStudyField(value: unknown, limit: number) {
+  return typeof value === 'string' ? sanitizeAIGeneratedText(value).trim().slice(0, limit) : '';
+}
+
+export async function generateStudyPack(input: StudyPackInput, useOnline: boolean, signal: AbortSignal): Promise<StudyPack> {
+  const source = input.text.trim();
+  const title = input.topic.trim() || input.attachment?.name || (input.mode === 'schedule' ? 'Study schedule' : 'Study notes');
+  if (!source && !input.attachment) throw new Error('Add something to study first.');
+
+  if (!useOnline) {
+    if (input.attachment) throw new Error('AI processing is unavailable. You can paste a schedule or transcript to make basic cards.');
+    const cards = cardsFromNotes(source, input.topic.trim() || undefined);
+    return {
+      title,
+      summary: 'Basic cards made from the text you provided.',
+      steps: input.mode === 'schedule' ? [
+        'Find the earliest session in your schedule and identify its first topic.',
+        'Study that topic, then use the cards to recall the schedule and your notes.'
+      ] : [],
+      cards,
+      source: 'local',
+    };
   }
 
-  const text = data?.candidates?.[0]?.content?.parts
-    ?.map((part: { text?: string }) => part.text ?? '')
-    .join('\n')
-    .trim() ?? '';
+  const session = await readTaraSession();
+  if (!session) throw new Error('Sign in to use AI study packs.');
+  const result = await fetchTaraStudyPack(input, session, signal) as
+    { title?: unknown; summary?: unknown; steps?: unknown; cards?: unknown; transcript?: unknown };
 
-  return text;
+  const cards: StudyCardDraft[] = [];
+  const questions = new Set<string>();
+  if (Array.isArray(result?.cards)) {
+    for (const item of result.cards.slice(0, 12)) {
+      const front = cleanStudyField(item?.front, 500);
+      const back = cleanStudyField(item?.back, 1800);
+      const subject = cleanStudyField(item?.subject, 100);
+      const kind = item?.kind;
+      const key = front.toLowerCase();
+      if (!front || !back || questions.has(key)) continue;
+      questions.add(key);
+      cards.push({
+        front, back, subject: subject || undefined,
+        kind: kind === 'concept' || kind === 'application' ? kind : 'recall',
+      });
+    }
+  }
+
+  if (!cards.length) throw new Error('No study cards could be made from this source. Try clearer notes or a recording with audible speech.');
+
+  return {
+    title: cleanStudyField(result.title, 100) || title,
+    summary: cleanStudyField(result.summary, 1800),
+    steps: Array.isArray(result.steps) ? result.steps.slice(0, 12).map((step) => cleanStudyField(step, 400)).filter(Boolean) : [],
+    cards,
+    transcript: input.mode === 'recording' ? cleanStudyField(result.transcript, 24000) : undefined,
+    source: 'ai',
+  };
 }
+
 
 function buildFallbackPlan(request: ChapterPlanRequest): ChapterPlanResult {
   const track = getTrackLabel(request.trackId);
@@ -172,60 +196,21 @@ export async function generateChapterPlanFromSource(request: ChapterPlanRequest)
     };
   }
 
-  const apiKey = process.env.EXPO_PUBLIC_GEMINI_API_KEY?.trim();
-  if (!apiKey) {
-    return buildFallbackPlan({
-      ...request,
-      sourceInput: preparedSource.fallbackInput || cleanInput,
-    });
-  }
-
   const track = getTrackLabel(request.trackId);
-
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 65_000);
   try {
-    const prompt = [
-      'You are an exam strategy coach.',
-      `Track: ${track}`,
-      `Source Type: ${request.sourceType}`,
-      `Prepared Source:\n${preparedSource.promptInput}`,
-      'Return valid JSON object only with keys: title, summary, steps, keyNotes.',
-      'steps must be array of 4-7 short actionable items.',
-      'keyNotes must be array of 3-6 high-value revision points.',
-    ].join('\n');
-
-    const text = await callGemini(
-      [
-        { text: prompt },
-        ...(preparedSource.inlineDocument
-          ? [{
-              inlineData: {
-                mimeType: preparedSource.inlineDocument.mimeType,
-                data: preparedSource.inlineDocument.data,
-              },
-            }]
-          : []),
-      ],
-      apiKey
-    );
-    const parsed = JSON.parse(text) as {
-      title?: string;
-      summary?: string;
-      steps?: string[];
-      keyNotes?: string[];
-    };
-
-    const steps = sanitizeLines(Array.isArray(parsed.steps) ? parsed.steps : []);
-    const notes = sanitizeLines(Array.isArray(parsed.keyNotes) ? parsed.keyNotes : [], 2, 6);
-
-    if (steps.length < 3) {
-      throw new Error('Plan did not include enough steps.');
-    }
-
+    const plan = await generateStudyPack({
+      mode: 'notes',
+      topic: track,
+      text: preparedSource.promptInput.slice(0, 24000),
+      attachment: preparedSource.inlineDocument ? { ...preparedSource.inlineDocument, name: 'Study document.pdf' } : undefined,
+    }, true, controller.signal);
     return {
-      title: parsed.title?.trim() || `${track} Chapter Plan`,
-      summary: parsed.summary?.trim() || 'AI-generated plan ready for execution.',
-      steps,
-      keyNotes: notes,
+      title: plan.title,
+      summary: plan.summary,
+      steps: plan.steps,
+      keyNotes: plan.cards.slice(0, 6).map(({ back }) => back),
       source: 'ai',
     };
   } catch {
@@ -233,6 +218,8 @@ export async function generateChapterPlanFromSource(request: ChapterPlanRequest)
       ...request,
       sourceInput: preparedSource.fallbackInput || cleanInput,
     });
+  } finally {
+    clearTimeout(timeout);
   }
 }
 
@@ -272,11 +259,6 @@ export async function resolveDoubtExplanation(request: DoubtRequest): Promise<Do
     };
   }
 
-  const apiKey = process.env.EXPO_PUBLIC_GEMINI_API_KEY?.trim();
-  if (!apiKey) {
-    return fallbackDoubtAnswer(request);
-  }
-
   const track = getTrackLabel(request.trackId);
 
   try {
@@ -289,8 +271,8 @@ export async function resolveDoubtExplanation(request: DoubtRequest): Promise<Do
       'Use concise, practical language and include one quick memory trick.',
     ].join('\n');
 
-    const text = await callGemini([{ text: prompt }], apiKey);
-    const parsed = JSON.parse(text) as { answer?: string; keyPoints?: string[] };
+    const { text } = await requestTaraGuidance(prompt);
+    const parsed = JSON.parse(text.replace(/^\x60\x60\x60(?:json)?\s*|\s*\x60\x60\x60$/gi, '')) as { answer?: string; keyPoints?: string[] };
 
     const keyPoints = parseArray(JSON.stringify(parsed.keyPoints ?? []));
     if (!parsed.answer || keyPoints.length === 0) {

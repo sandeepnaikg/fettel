@@ -3,8 +3,8 @@ import { View, Text, StyleSheet, ScrollView, Pressable, Alert, Share } from 'rea
 import { SafeAreaView } from 'react-native-safe-area-context'
 import { router } from 'expo-router'
 import { Ionicons } from '@expo/vector-icons'
-import { brand, shadows } from '@/constants/brand'
-import { OnboardingBackground } from '@/components/onboarding-background'
+import { workspaceColors as colors, workspaceHeading, workspaceShadows as shadows } from '@/constants/workspace-theme'
+import { WorkspaceBackdrop } from '@/components/workspace-appearance'
 import { HeaderNavButton } from '@/components/header-nav-button'
 
 export default function ReferralScreen() {
@@ -27,9 +27,9 @@ export default function ReferralScreen() {
 
 	return (
 		<SafeAreaView style={styles.container}>
-			<OnboardingBackground />
+			<WorkspaceBackdrop />
 			<View style={styles.header}>
-				<HeaderNavButton icon="arrow-back" fallbackHref="/(tabs)" />
+				<HeaderNavButton icon="arrow-back" fallbackHref="/dashboard" />
 				<Text style={styles.headerTitle}>Referral & Rewards</Text>
 				<View style={{ width: 42 }} />
 			</View>
@@ -38,7 +38,7 @@ export default function ReferralScreen() {
 				{/* Hero Card */}
 				<View style={styles.heroCard}>
 					<View style={styles.heroIconCircle}>
-						<Ionicons name="gift-outline" size={32} color={brand.colors.primary} />
+						<Ionicons name="gift-outline" size={32} color={colors.primary} />
 					</View>
 					<Text style={styles.heroTitle}>Give 1 Month Free, Get 1 Month Free</Text>
 					<Text style={styles.heroDesc}>
@@ -50,7 +50,7 @@ export default function ReferralScreen() {
 					</View>
 
 					<Pressable style={styles.shareBtn} onPress={handleShare}>
-						<Ionicons name="share-social-outline" size={18} color={brand.colors.ink} />
+						<Ionicons name="share-social-outline" size={18} color={colors.ink} />
 						<Text style={styles.shareBtnText}>Share Referral Link</Text>
 					</Pressable>
 				</View>
@@ -110,7 +110,7 @@ export default function ReferralScreen() {
 const styles = StyleSheet.create({
 	container: {
 		flex: 1,
-		backgroundColor: brand.colors.canvas
+		backgroundColor: colors.canvas
 	},
 	header: {
 		flexDirection: 'row',
@@ -121,9 +121,9 @@ const styles = StyleSheet.create({
 		paddingBottom: 10
 	},
 	headerTitle: {
-		fontSize: 18,
-		fontWeight: '800',
-		color: brand.colors.ink
+		...workspaceHeading,
+		fontSize: 26,
+		lineHeight: 32
 	},
 	scrollContent: {
 		paddingHorizontal: 20,
@@ -132,10 +132,10 @@ const styles = StyleSheet.create({
 		gap: 14
 	},
 	heroCard: {
-		backgroundColor: brand.colors.surface,
+		backgroundColor: colors.surface,
 		borderRadius: 24,
 		borderWidth: 1,
-		borderColor: brand.colors.border,
+		borderColor: colors.border,
 		padding: 22,
 		alignItems: 'center',
 		...shadows.soft
@@ -144,7 +144,7 @@ const styles = StyleSheet.create({
 		width: 64,
 		height: 64,
 		borderRadius: 32,
-		backgroundColor: brand.colors.surfaceSoft,
+		backgroundColor: colors.surfaceSoft,
 		alignItems: 'center',
 		justifyContent: 'center',
 		marginBottom: 12
@@ -152,21 +152,21 @@ const styles = StyleSheet.create({
 	heroTitle: {
 		fontSize: 18,
 		fontWeight: '900',
-		color: brand.colors.ink,
+		color: colors.ink,
 		textAlign: 'center',
 		marginBottom: 6
 	},
 	heroDesc: {
 		fontSize: 13,
 		lineHeight: 19,
-		color: brand.colors.inkSoft,
+		color: colors.inkSoft,
 		textAlign: 'center',
 		marginBottom: 16
 	},
 	codeBox: {
-		backgroundColor: brand.colors.canvas,
+		backgroundColor: colors.canvas,
 		borderWidth: 1,
-		borderColor: brand.colors.border,
+		borderColor: colors.border,
 		borderRadius: 14,
 		paddingHorizontal: 20,
 		paddingVertical: 10,
@@ -175,14 +175,14 @@ const styles = StyleSheet.create({
 	codeText: {
 		fontSize: 18,
 		fontWeight: '900',
-		color: brand.colors.primary,
+		color: colors.primary,
 		letterSpacing: 2
 	},
 	shareBtn: {
 		flexDirection: 'row',
 		alignItems: 'center',
 		gap: 8,
-		backgroundColor: brand.colors.primary,
+		backgroundColor: colors.surfaceRaised,
 		paddingHorizontal: 24,
 		paddingVertical: 14,
 		borderRadius: 16,
@@ -191,28 +191,28 @@ const styles = StyleSheet.create({
 	shareBtnText: {
 		fontSize: 14,
 		fontWeight: '800',
-		color: brand.colors.ink
+		color: colors.ink
 	},
 	card: {
-		backgroundColor: brand.colors.surface,
+		backgroundColor: colors.surface,
 		borderRadius: 20,
 		borderWidth: 1,
-		borderColor: brand.colors.border,
+		borderColor: colors.border,
 		padding: 18,
 		...shadows.soft
 	},
 	cardTitle: {
 		fontSize: 15,
 		fontWeight: '800',
-		color: brand.colors.ink,
+		color: colors.ink,
 		marginBottom: 12
 	},
 	statsRow: {
 		flexDirection: 'row',
-		backgroundColor: brand.colors.canvas,
+		backgroundColor: colors.canvas,
 		borderRadius: 16,
 		borderWidth: 1,
-		borderColor: brand.colors.border,
+		borderColor: colors.border,
 		padding: 14,
 		marginBottom: 14
 	},
@@ -223,39 +223,39 @@ const styles = StyleSheet.create({
 	statValue: {
 		fontSize: 20,
 		fontWeight: '900',
-		color: brand.colors.ink
+		color: colors.ink
 	},
 	statLabel: {
 		fontSize: 9,
 		fontWeight: '800',
-		color: brand.colors.inkSoft,
+		color: colors.inkSoft,
 		letterSpacing: 0.5,
 		marginTop: 2
 	},
 	statDivider: {
 		width: 1,
 		height: '100%',
-		backgroundColor: brand.colors.border
+		backgroundColor: colors.border
 	},
 	milestoneHeading: {
 		fontSize: 12,
 		fontWeight: '700',
-		color: brand.colors.ink,
+		color: colors.ink,
 		marginBottom: 6
 	},
 	track: {
 		height: 6,
-		backgroundColor: brand.colors.surfaceSoft,
+		backgroundColor: colors.surfaceSoft,
 		borderRadius: 3,
 		overflow: 'hidden'
 	},
 	fill: {
 		height: '100%',
-		backgroundColor: brand.colors.primary
+		backgroundColor: colors.primary
 	},
 	milestoneFootnote: {
 		fontSize: 11,
-		color: brand.colors.inkSoft,
+		color: colors.inkSoft,
 		marginTop: 6
 	},
 	stepsList: {
@@ -270,19 +270,19 @@ const styles = StyleSheet.create({
 		width: 24,
 		height: 24,
 		borderRadius: 12,
-		backgroundColor: brand.colors.surfaceSoft,
+		backgroundColor: colors.surfaceSoft,
 		alignItems: 'center',
 		justifyContent: 'center'
 	},
 	stepNumText: {
 		fontSize: 12,
 		fontWeight: '800',
-		color: brand.colors.primary
+		color: colors.primary
 	},
 	stepText: {
 		flex: 1,
 		fontSize: 13,
 		lineHeight: 19,
-		color: brand.colors.inkSoft
+		color: colors.inkSoft
 	}
 })

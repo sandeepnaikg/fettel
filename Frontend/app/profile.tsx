@@ -3,21 +3,13 @@ import { View, Text, TextInput, StyleSheet, ScrollView, Pressable, Alert } from 
 import { SafeAreaView } from 'react-native-safe-area-context'
 import { router } from 'expo-router'
 import { Ionicons } from '@expo/vector-icons'
-import { brand, shadows } from '@/constants/brand'
+import { workspaceColors as colors, workspaceHeading, workspaceShadows as shadows } from '@/constants/workspace-theme'
 import { useAppContext } from '@/context/AppContext'
-import { OnboardingBackground } from '@/components/onboarding-background'
+import { WorkspaceBackdrop } from '@/components/workspace-appearance'
 import { HeaderNavButton } from '@/components/header-nav-button'
+import { LEARNING_TRACKS } from '@/constants/learning'
 
-const EXAM_TYPES = [
-	'UPSC / Civil Services',
-	'JEE / NEET / STEM',
-	'MCAT / Medical Board',
-	'SAT / ACT / GRE / GMAT',
-	'Bar Exam / Law School',
-	'CFA / Finance / CPA',
-	'University Finals / Thesis',
-	'Self-Taught / Career Pivot'
-]
+const EXAM_TYPES = [...LEARNING_TRACKS.map(({ label }) => label), 'General Study']
 
 const WAKE_TIMES = ['05:00 AM', '05:30 AM', '06:00 AM', '06:30 AM', '07:00 AM', '07:30 AM', '08:00 AM']
 
@@ -78,9 +70,9 @@ export default function ProfileScreen() {
 
 	return (
 		<SafeAreaView style={styles.container}>
-			<OnboardingBackground />
+			<WorkspaceBackdrop />
 			<View style={styles.header}>
-				<HeaderNavButton icon="arrow-back" fallbackHref="/(tabs)" />
+				<HeaderNavButton icon="arrow-back" fallbackHref="/dashboard" />
 				<Text style={styles.headerTitle}>Profile & Account</Text>
 				<Pressable onPress={handleSave} style={styles.saveBtn}>
 					<Text style={styles.saveBtnText}>{isSaved ? 'Saved!' : 'Save'}</Text>
@@ -98,7 +90,7 @@ export default function ProfileScreen() {
 					<Text style={styles.profileName}>{name || 'Sage Scholar'}</Text>
 					<View style={styles.badgeRow}>
 						<View style={styles.rankBadge}>
-							<Ionicons name="sparkles" size={12} color={brand.colors.primary} />
+							<Ionicons name="sparkles" size={12} color={colors.primary} />
 							<Text style={styles.rankBadgeText}>Level {level} Sage</Text>
 						</View>
 						<View style={styles.streakBadge}>
@@ -112,12 +104,12 @@ export default function ProfileScreen() {
 					</View>
 					{userProfile.isGuest && (
 						<Pressable style={styles.guestBanner} onPress={() => router.push('/auth')}>
-							<Ionicons name="cloud-upload-outline" size={18} color={brand.colors.primary} />
+							<Ionicons name="cloud-upload-outline" size={18} color={colors.primary} />
 							<View style={{ flex: 1 }}>
 								<Text style={styles.guestBannerTitle}>Link Account to Cloud</Text>
 								<Text style={styles.guestBannerSub}>Save your streaks, syllabus checkpoints, and flashcards.</Text>
 							</View>
-							<Ionicons name="chevron-forward" size={16} color={brand.colors.inkSoft} />
+							<Ionicons name="chevron-forward" size={16} color={colors.inkSoft} />
 						</Pressable>
 					)}
 				</View>
@@ -133,7 +125,7 @@ export default function ProfileScreen() {
 							value={name}
 							onChangeText={setName}
 							placeholder="Enter your name"
-							placeholderTextColor={brand.colors.inkSoft}
+							placeholderTextColor={colors.inkSoft}
 						/>
 					</View>
 
@@ -144,7 +136,7 @@ export default function ProfileScreen() {
 							value={email}
 							onChangeText={setEmail}
 							placeholder="student@study.org"
-							placeholderTextColor={brand.colors.inkSoft}
+							placeholderTextColor={colors.inkSoft}
 							keyboardType="email-address"
 							autoCapitalize="none"
 						/>
@@ -180,7 +172,7 @@ export default function ProfileScreen() {
 							value={goals}
 							onChangeText={setGoals}
 							placeholder="e.g. 6 hours of deep focus, zero social media relapses, complete chapter 4"
-							placeholderTextColor={brand.colors.inkSoft}
+							placeholderTextColor={colors.inkSoft}
 							multiline
 							numberOfLines={3}
 						/>
@@ -212,7 +204,7 @@ export default function ProfileScreen() {
 				{/* Account Actions */}
 				<View style={styles.accountActionSection}>
 					<Pressable style={styles.signOutBtn} onPress={handleSignOut}>
-						<Ionicons name="log-out-outline" size={20} color={brand.colors.ink} />
+						<Ionicons name="log-out-outline" size={20} color={colors.ink} />
 						<Text style={styles.signOutText}>Sign Out</Text>
 					</Pressable>
 
@@ -229,7 +221,7 @@ export default function ProfileScreen() {
 const styles = StyleSheet.create({
 	container: {
 		flex: 1,
-		backgroundColor: brand.colors.canvas
+		backgroundColor: colors.canvas
 	},
 	header: {
 		flexDirection: 'row',
@@ -240,12 +232,12 @@ const styles = StyleSheet.create({
 		paddingBottom: 12
 	},
 	headerTitle: {
-		fontSize: 18,
-		fontWeight: '800',
-		color: brand.colors.ink
+		...workspaceHeading,
+		fontSize: 26,
+		lineHeight: 32
 	},
 	saveBtn: {
-		backgroundColor: brand.colors.primary,
+		backgroundColor: colors.surfaceRaised,
 		paddingHorizontal: 16,
 		paddingVertical: 8,
 		borderRadius: 999
@@ -253,7 +245,7 @@ const styles = StyleSheet.create({
 	saveBtnText: {
 		fontSize: 13,
 		fontWeight: '800',
-		color: brand.colors.ink
+		color: colors.ink
 	},
 	scrollContent: {
 		paddingHorizontal: 20,
@@ -261,10 +253,10 @@ const styles = StyleSheet.create({
 		paddingBottom: 48
 	},
 	avatarCard: {
-		backgroundColor: brand.colors.surface,
+		backgroundColor: colors.surface,
 		borderRadius: 24,
 		borderWidth: 1,
-		borderColor: brand.colors.border,
+		borderColor: colors.border,
 		padding: 20,
 		alignItems: 'center',
 		marginBottom: 16,
@@ -274,9 +266,9 @@ const styles = StyleSheet.create({
 		width: 72,
 		height: 72,
 		borderRadius: 36,
-		backgroundColor: brand.colors.surfaceSoft,
+		backgroundColor: colors.surfaceSoft,
 		borderWidth: 2,
-		borderColor: brand.colors.primary,
+		borderColor: colors.primary,
 		alignItems: 'center',
 		justifyContent: 'center',
 		marginBottom: 10
@@ -284,12 +276,12 @@ const styles = StyleSheet.create({
 	avatarInitials: {
 		fontSize: 26,
 		fontWeight: '900',
-		color: brand.colors.primary
+		color: colors.primary
 	},
 	profileName: {
 		fontSize: 20,
 		fontWeight: '900',
-		color: brand.colors.ink,
+		color: colors.ink,
 		marginBottom: 8
 	},
 	badgeRow: {
@@ -303,7 +295,7 @@ const styles = StyleSheet.create({
 		flexDirection: 'row',
 		alignItems: 'center',
 		gap: 4,
-		backgroundColor: brand.colors.surfaceSoft,
+		backgroundColor: colors.surfaceSoft,
 		paddingHorizontal: 10,
 		paddingVertical: 4,
 		borderRadius: 999
@@ -311,10 +303,10 @@ const styles = StyleSheet.create({
 	rankBadgeText: {
 		fontSize: 12,
 		fontWeight: '800',
-		color: brand.colors.primary
+		color: colors.primary
 	},
 	streakBadge: {
-		backgroundColor: brand.colors.surfaceSoft,
+		backgroundColor: colors.surfaceSoft,
 		paddingHorizontal: 10,
 		paddingVertical: 4,
 		borderRadius: 999
@@ -322,7 +314,7 @@ const styles = StyleSheet.create({
 	streakBadgeText: {
 		fontSize: 12,
 		fontWeight: '800',
-		color: brand.colors.ink
+		color: colors.ink
 	},
 	guestBadge: {
 		backgroundColor: 'rgba(255, 143, 174, 0.2)',
@@ -333,7 +325,7 @@ const styles = StyleSheet.create({
 	guestBadgeText: {
 		fontSize: 11,
 		fontWeight: '800',
-		color: '#d63031'
+		color: colors.danger
 	},
 	guestBanner: {
 		flexDirection: 'row',
@@ -342,26 +334,26 @@ const styles = StyleSheet.create({
 		marginTop: 14,
 		paddingHorizontal: 14,
 		paddingVertical: 10,
-		backgroundColor: brand.colors.surfaceSoft,
+		backgroundColor: colors.surfaceSoft,
 		borderRadius: 16,
 		borderWidth: 1,
-		borderColor: brand.colors.border
+		borderColor: colors.border
 	},
 	guestBannerTitle: {
 		fontSize: 13,
 		fontWeight: '800',
-		color: brand.colors.ink
+		color: colors.ink
 	},
 	guestBannerSub: {
 		fontSize: 11,
-		color: brand.colors.inkSoft,
+		color: colors.inkSoft,
 		marginTop: 1
 	},
 	sectionCard: {
-		backgroundColor: brand.colors.surface,
+		backgroundColor: colors.surface,
 		borderRadius: 20,
 		borderWidth: 1,
-		borderColor: brand.colors.border,
+		borderColor: colors.border,
 		padding: 18,
 		marginBottom: 14,
 		...shadows.soft
@@ -369,7 +361,7 @@ const styles = StyleSheet.create({
 	sectionHeader: {
 		fontSize: 15,
 		fontWeight: '800',
-		color: brand.colors.ink,
+		color: colors.ink,
 		marginBottom: 14
 	},
 	fieldWrap: {
@@ -378,20 +370,20 @@ const styles = StyleSheet.create({
 	fieldLabel: {
 		fontSize: 12,
 		fontWeight: '700',
-		color: brand.colors.inkSoft,
+		color: colors.inkSoft,
 		textTransform: 'uppercase',
 		letterSpacing: 0.8,
 		marginBottom: 8
 	},
 	textInput: {
-		backgroundColor: brand.colors.canvas,
+		backgroundColor: colors.canvas,
 		borderWidth: 1,
-		borderColor: brand.colors.border,
+		borderColor: colors.border,
 		borderRadius: 14,
 		paddingHorizontal: 14,
 		paddingVertical: 12,
 		fontSize: 14,
-		color: brand.colors.ink
+		color: colors.ink
 	},
 	textArea: {
 		minHeight: 76,
@@ -404,24 +396,24 @@ const styles = StyleSheet.create({
 		marginBottom: 16
 	},
 	choiceChip: {
-		backgroundColor: brand.colors.canvas,
+		backgroundColor: colors.canvas,
 		borderWidth: 1,
-		borderColor: brand.colors.border,
+		borderColor: colors.border,
 		paddingHorizontal: 12,
 		paddingVertical: 8,
 		borderRadius: 12
 	},
 	choiceChipActive: {
-		backgroundColor: brand.colors.primarySoft,
-		borderColor: brand.colors.primary
+		backgroundColor: colors.primarySoft,
+		borderColor: colors.primary
 	},
 	choiceChipText: {
 		fontSize: 12,
 		fontWeight: '600',
-		color: brand.colors.inkSoft
+		color: colors.inkSoft
 	},
 	choiceChipTextActive: {
-		color: brand.colors.ink,
+		color: colors.ink,
 		fontWeight: '800'
 	},
 	accountActionSection: {
@@ -433,9 +425,9 @@ const styles = StyleSheet.create({
 		alignItems: 'center',
 		justifyContent: 'center',
 		gap: 8,
-		backgroundColor: brand.colors.surface,
+		backgroundColor: colors.surface,
 		borderWidth: 1,
-		borderColor: brand.colors.border,
+		borderColor: colors.border,
 		borderRadius: 18,
 		paddingVertical: 15,
 		...shadows.soft
@@ -443,7 +435,7 @@ const styles = StyleSheet.create({
 	signOutText: {
 		fontSize: 14,
 		fontWeight: '700',
-		color: brand.colors.ink
+		color: colors.ink
 	},
 	deleteBtn: {
 		flexDirection: 'row',
@@ -459,6 +451,6 @@ const styles = StyleSheet.create({
 	deleteText: {
 		fontSize: 13,
 		fontWeight: '700',
-		color: '#e74c3c'
+		color: colors.danger
 	}
 })

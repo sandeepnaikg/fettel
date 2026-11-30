@@ -3,8 +3,8 @@ import { View, Text, StyleSheet, ScrollView, Pressable, TextInput, Alert } from 
 import { SafeAreaView } from 'react-native-safe-area-context'
 import { router } from 'expo-router'
 import { Ionicons } from '@expo/vector-icons'
-import { brand, shadows } from '@/constants/brand'
-import { OnboardingBackground } from '@/components/onboarding-background'
+import { workspaceColors as colors, workspaceHeading, workspaceShadows as shadows } from '@/constants/workspace-theme'
+import { WorkspaceBackdrop } from '@/components/workspace-appearance'
 import { HeaderNavButton } from '@/components/header-nav-button'
 
 interface FaqItem {
@@ -94,9 +94,9 @@ export default function HelpCenterScreen() {
 
 	return (
 		<SafeAreaView style={styles.container}>
-			<OnboardingBackground />
+			<WorkspaceBackdrop />
 			<View style={styles.header}>
-				<HeaderNavButton icon="arrow-back" fallbackHref="/(tabs)" />
+				<HeaderNavButton icon="arrow-back" fallbackHref="/dashboard" />
 				<Text style={styles.headerTitle}>Help Centre & Feedback</Text>
 				<View style={{ width: 42 }} />
 			</View>
@@ -144,7 +144,7 @@ export default function HelpCenterScreen() {
 										<Ionicons
 											name={isExpanded ? 'chevron-up' : 'chevron-down'}
 											size={18}
-											color={brand.colors.inkSoft}
+											color={colors.inkSoft}
 										/>
 									</View>
 									{isExpanded && <Text style={styles.faqAnswerText}>{faq.answer}</Text>}
@@ -165,7 +165,7 @@ export default function HelpCenterScreen() {
 						<TextInput
 							style={styles.inputArea}
 							placeholder="Describe the unexpected behavior..."
-							placeholderTextColor={brand.colors.inkSoft}
+							placeholderTextColor={colors.inkSoft}
 							value={bugDesc}
 							onChangeText={setBugDesc}
 							multiline
@@ -176,7 +176,7 @@ export default function HelpCenterScreen() {
 						<TextInput
 							style={styles.inputArea}
 							placeholder="e.g. 1. Started Pomodoro, 2. Opened YouTube, 3. Shield did not trigger..."
-							placeholderTextColor={brand.colors.inkSoft}
+							placeholderTextColor={colors.inkSoft}
 							value={bugSteps}
 							onChangeText={setBugSteps}
 							multiline
@@ -207,7 +207,7 @@ export default function HelpCenterScreen() {
 										<Ionicons
 											name={item.userVoted ? 'arrow-up-circle' : 'arrow-up-circle-outline'}
 											size={16}
-											color={item.userVoted ? brand.colors.primary : brand.colors.inkSoft}
+											color={item.userVoted ? colors.primary : colors.inkSoft}
 										/>
 										<Text style={[styles.votePillText, item.userVoted && styles.votePillTextActive]}>
 											{item.votes}
@@ -223,7 +223,7 @@ export default function HelpCenterScreen() {
 							<TextInput
 								style={styles.newFeatureInput}
 								placeholder="e.g. Audio flashcards playback while walking..."
-								placeholderTextColor={brand.colors.inkSoft}
+								placeholderTextColor={colors.inkSoft}
 								value={newFeatureTitle}
 								onChangeText={setNewFeatureTitle}
 							/>
@@ -241,7 +241,7 @@ export default function HelpCenterScreen() {
 const styles = StyleSheet.create({
 	container: {
 		flex: 1,
-		backgroundColor: brand.colors.canvas
+		backgroundColor: colors.canvas
 	},
 	header: {
 		flexDirection: 'row',
@@ -252,15 +252,15 @@ const styles = StyleSheet.create({
 		paddingBottom: 10
 	},
 	headerTitle: {
-		fontSize: 18,
-		fontWeight: '800',
-		color: brand.colors.ink
+		...workspaceHeading,
+		fontSize: 26,
+		lineHeight: 32
 	},
 	segmentedRow: {
 		flexDirection: 'row',
 		marginHorizontal: 20,
 		marginVertical: 10,
-		backgroundColor: brand.colors.surfaceSoft,
+		backgroundColor: colors.surfaceSoft,
 		borderRadius: 999,
 		padding: 4
 	},
@@ -271,16 +271,16 @@ const styles = StyleSheet.create({
 		alignItems: 'center'
 	},
 	segmentBtnActive: {
-		backgroundColor: brand.colors.surface,
+		backgroundColor: colors.surface,
 		...shadows.soft
 	},
 	segmentText: {
 		fontSize: 12,
 		fontWeight: '700',
-		color: brand.colors.inkSoft
+		color: colors.inkSoft
 	},
 	segmentTextActive: {
-		color: brand.colors.ink
+		color: colors.ink
 	},
 	scrollContent: {
 		paddingHorizontal: 20,
@@ -291,12 +291,12 @@ const styles = StyleSheet.create({
 	sectionHeading: {
 		fontSize: 14,
 		fontWeight: '800',
-		color: brand.colors.ink,
+		color: colors.ink,
 		marginBottom: 4
 	},
 	sectionDesc: {
 		fontSize: 12,
-		color: brand.colors.inkSoft,
+		color: colors.inkSoft,
 		lineHeight: 18,
 		marginBottom: 12
 	},
@@ -304,10 +304,10 @@ const styles = StyleSheet.create({
 		gap: 10
 	},
 	faqCard: {
-		backgroundColor: brand.colors.surface,
+		backgroundColor: colors.surface,
 		borderRadius: 18,
 		borderWidth: 1,
-		borderColor: brand.colors.border,
+		borderColor: colors.border,
 		padding: 16,
 		...shadows.soft
 	},
@@ -320,16 +320,16 @@ const styles = StyleSheet.create({
 	faqQuestionText: {
 		fontSize: 14,
 		fontWeight: '800',
-		color: brand.colors.ink,
+		color: colors.ink,
 		flex: 1
 	},
 	faqAnswerText: {
 		fontSize: 13,
 		lineHeight: 20,
-		color: brand.colors.inkSoft,
+		color: colors.inkSoft,
 		marginTop: 10,
 		borderTopWidth: 1,
-		borderTopColor: brand.colors.border,
+		borderTopColor: colors.border,
 		paddingTop: 10
 	},
 	formSection: {
@@ -338,22 +338,22 @@ const styles = StyleSheet.create({
 	fieldLabel: {
 		fontSize: 12,
 		fontWeight: '700',
-		color: brand.colors.inkSoft,
+		color: colors.inkSoft,
 		textTransform: 'uppercase',
 		letterSpacing: 0.8
 	},
 	inputArea: {
-		backgroundColor: brand.colors.surface,
+		backgroundColor: colors.surface,
 		borderWidth: 1,
-		borderColor: brand.colors.border,
+		borderColor: colors.border,
 		borderRadius: 14,
 		padding: 14,
 		fontSize: 14,
-		color: brand.colors.ink,
+		color: colors.ink,
 		textAlignVertical: 'top'
 	},
 	submitBtn: {
-		backgroundColor: brand.colors.primary,
+		backgroundColor: colors.surfaceRaised,
 		paddingVertical: 15,
 		borderRadius: 16,
 		alignItems: 'center',
@@ -363,7 +363,7 @@ const styles = StyleSheet.create({
 	submitBtnText: {
 		fontSize: 14,
 		fontWeight: '800',
-		color: brand.colors.ink
+		color: colors.ink
 	},
 	featuresSection: {
 		gap: 12
@@ -376,47 +376,47 @@ const styles = StyleSheet.create({
 		alignItems: 'center',
 		justifyContent: 'space-between',
 		gap: 12,
-		backgroundColor: brand.colors.surface,
+		backgroundColor: colors.surface,
 		borderRadius: 16,
 		borderWidth: 1,
-		borderColor: brand.colors.border,
+		borderColor: colors.border,
 		padding: 14,
 		...shadows.soft
 	},
 	featureItemTitle: {
 		fontSize: 13,
 		fontWeight: '700',
-		color: brand.colors.ink,
+		color: colors.ink,
 		flex: 1
 	},
 	votePill: {
 		flexDirection: 'row',
 		alignItems: 'center',
 		gap: 4,
-		backgroundColor: brand.colors.canvas,
+		backgroundColor: colors.canvas,
 		borderWidth: 1,
-		borderColor: brand.colors.border,
+		borderColor: colors.border,
 		paddingHorizontal: 10,
 		paddingVertical: 6,
 		borderRadius: 999
 	},
 	votePillActive: {
-		backgroundColor: brand.colors.surfaceSoft,
-		borderColor: brand.colors.primary
+		backgroundColor: colors.surfaceSoft,
+		borderColor: colors.primary
 	},
 	votePillText: {
 		fontSize: 12,
 		fontWeight: '800',
-		color: brand.colors.inkSoft
+		color: colors.inkSoft
 	},
 	votePillTextActive: {
-		color: brand.colors.primary
+		color: colors.primary
 	},
 	card: {
-		backgroundColor: brand.colors.surface,
+		backgroundColor: colors.surface,
 		borderRadius: 20,
 		borderWidth: 1,
-		borderColor: brand.colors.border,
+		borderColor: colors.border,
 		padding: 18,
 		marginTop: 8,
 		...shadows.soft
@@ -424,18 +424,18 @@ const styles = StyleSheet.create({
 	cardHeading: {
 		fontSize: 14,
 		fontWeight: '800',
-		color: brand.colors.ink,
+		color: colors.ink,
 		marginBottom: 10
 	},
 	newFeatureInput: {
-		backgroundColor: brand.colors.canvas,
+		backgroundColor: colors.canvas,
 		borderWidth: 1,
-		borderColor: brand.colors.border,
+		borderColor: colors.border,
 		borderRadius: 14,
 		paddingHorizontal: 14,
 		paddingVertical: 12,
 		fontSize: 14,
-		color: brand.colors.ink,
+		color: colors.ink,
 		marginBottom: 12
 	}
 })

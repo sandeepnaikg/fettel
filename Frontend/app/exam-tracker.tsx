@@ -1,12 +1,14 @@
 import React, { useState } from 'react'
-import { View, Text, StyleSheet, ScrollView, Pressable, TextInput, Modal, Alert } from 'react-native'
+import { View, Text, StyleSheet, ScrollView, Pressable, TextInput, Modal } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
 import { router } from 'expo-router'
 import { Ionicons } from '@expo/vector-icons'
-import { brand, shadows } from '@/constants/brand'
+import { workspaceColors as colors, workspaceContent, workspaceHeading, workspaceShadows as shadows } from '@/constants/workspace-theme'
 import { useAppContext } from '@/context/AppContext'
-import { OnboardingBackground } from '@/components/onboarding-background'
+import { WorkspaceBackdrop } from '@/components/workspace-appearance'
 import { HeaderNavButton } from '@/components/header-nav-button'
+import { examBoards, type ExamBoard } from '@/constants/learning'
+import { daysUntilStudyDate } from '@/lib/study-dates'
 
 export default function ExamTrackerScreen() {
 	const { examTracker, updateExamInfo, addExamSubject, toggleChapterCompletion, addChapter } = useAppContext()
@@ -15,11 +17,12 @@ export default function ExamTrackerScreen() {
 	const [newSubjectName, setNewSubjectName] = useState('')
 	const [newChapterName, setNewChapterName] = useState('')
 	const [activeSubjectIdForChapter, setActiveSubjectIdForChapter] = useState<string | null>(null)
+	const [edit, setEdit] = useState<{ name: string; date: string; goal: string; board?: ExamBoard } | null>(null)
+	const [error, setError] = useState('')
 
 	// Calculate Countdown
-	const targetDate = new Date(examTracker.examDate).getTime()
-	const now = Date.now()
-	const daysRemaining = Math.max(0, Math.ceil((targetDate - now) / (1000 * 60 * 60 * 24)))
+	const [today] = useState(() => new Date())
+	const daysRemaining = daysUntilStudyDate(examTracker.examDate, today) ?? '—'
 
 	// Total Syllabus Stats
 	const totalChapters = examTracker.subjects.reduce((sum, s) => sum + s.chapters.length, 0)
@@ -43,14 +46,32 @@ export default function ExamTrackerScreen() {
 		setActiveSubjectIdForChapter(null)
 	}
 
+	const openEdit = () => {
+		setError('')
+		setEdit({ name: examTracker.examName, date: examTracker.examDate.split('-').reverse().join('/'), goal: examTracker.targetScore, board: examTracker.examBoard })
+	}
+	const saveExam = () => {
+		if (!edit || !edit.name.trim()) return
+		const trimmed = edit.date.trim()
+		const parts = trimmed.match(/^(\d{2})\/(\d{2})\/(\d{4})$/)
+		const iso = parts ? `${parts[3]}-${parts[2]}-${parts[1]}` : ''
+		const parsed = new Date(`${iso}T12:00:00Z`)
+		if (trimmed && (!iso || !Number.isFinite(parsed.getTime()) || parsed.toISOString().slice(0, 10) !== iso)) {
+			setError('Enter a valid date in DD/MM/YYYY format.')
+			return
+		}
+		updateExamInfo(edit.name.trim(), iso, edit.goal.trim(), edit.board)
+		setEdit(null)
+	}
+
 	return (
 		<SafeAreaView style={styles.container}>
-			<OnboardingBackground />
+			<WorkspaceBackdrop />
 			<View style={styles.header}>
-				<HeaderNavButton icon="arrow-back" fallbackHref="/(tabs)" />
+				<HeaderNavButton icon="arrow-back" fallbackHref="/dashboard" />
 				<Text style={styles.headerTitle}>Exam & Syllabus Tracker</Text>
 				<Pressable style={styles.addBtn} onPress={() => setIsAddingSubject(true)}>
-					<Ionicons name="add" size={22} color={brand.colors.ink} />
+					<Ionicons name="add" size={22} color={colors.onAction} />
 				</Pressable>
 			</View>
 
@@ -59,14 +80,19 @@ export default function ExamTrackerScreen() {
 				<View style={styles.countdownCard}>
 					<View style={styles.countdownHeader}>
 						<View style={styles.clockIconWrap}>
-							<Ionicons name="alarm-outline" size={20} color={brand.colors.primary} />
+							<Ionicons name="alarm-outline" size={20} color={colors.primary} />
 						</View>
 						<View style={styles.countdownTitles}>
 							<Text style={styles.examNameText} numberOfLines={1}>
 								{examTracker.examName}
 							</Text>
-							<Text style={styles.targetScoreText}>Target: {examTracker.targetScore}</Text>
+						<Text style={styles.targetScoreText}>
+							{[examTracker.examBoard, examTracker.targetScore && `Target grade ${examTracker.targetScore}`].filter(Boolean).join(' · ') || 'Set a date and target grade'}
+						</Text>
 						</View>
+					<Pressable style={styles.addBtn} accessibilityRole="button" accessibilityLabel="Edit exam details" onPress={openEdit}>
+						<Ionicons name="create-outline" size={21} color={colors.onAction} />
+					</Pressable>
 					</View>
 
 					<View style={styles.countdownDigitsRow}>
@@ -92,7 +118,10 @@ export default function ExamTrackerScreen() {
 				</View>
 
 				{/* Subjects & Chapter Checklists */}
-				<Text style={styles.sectionHeader}>Syllabus Modules ({examTracker.subjects.length})</Text>
+			<Pressable accessibilityRole="button" style={styles.saveSubjectBtn} onPress={() => router.push('/past-paper')}>
+				<Text style={styles.saveSubjectBtnText}>Practise a past paper</Text>
+			</Pressable>
+			<Text style={styles.sectionHeader}>Syllabus topics ({examTracker.subjects.length})</Text>
 
 				{examTracker.subjects.map((subject) => {
 					const totalSubjChapters = subject.chapters.length
@@ -103,7 +132,7 @@ export default function ExamTrackerScreen() {
 						<View key={subject.id} style={styles.subjectCard}>
 							<View style={styles.subjectTopRow}>
 								<View style={styles.subjectIcon}>
-									<Ionicons name="book-outline" size={18} color={brand.colors.primary} />
+									<Ionicons name="book-outline" size={18} color={colors.primary} />
 								</View>
 								<View style={styles.subjectMeta}>
 									<Text style={styles.subjectTitle}>{subject.name}</Text>
@@ -115,7 +144,7 @@ export default function ExamTrackerScreen() {
 									style={styles.addChapterIconBtn}
 									onPress={() => setActiveSubjectIdForChapter(subject.id)}
 								>
-									<Ionicons name="add-circle-outline" size={22} color={brand.colors.primary} />
+									<Ionicons name="add-circle-outline" size={22} color={colors.primary} />
 								</Pressable>
 							</View>
 
@@ -134,7 +163,7 @@ export default function ExamTrackerScreen() {
 										<Ionicons
 											name={chapter.completed ? 'checkmark-circle' : 'ellipse-outline'}
 											size={20}
-											color={chapter.completed ? brand.colors.primary : brand.colors.inkSoft}
+											color={chapter.completed ? colors.primary : colors.inkSoft}
 										/>
 										<Text style={[styles.chapterTitle, chapter.completed && styles.chapterTitleDone]}>
 											{chapter.title}
@@ -149,7 +178,7 @@ export default function ExamTrackerScreen() {
 									<TextInput
 										style={styles.newChapterInput}
 										placeholder="New chapter or topic name..."
-										placeholderTextColor={brand.colors.inkSoft}
+										placeholderTextColor={colors.inkSoft}
 										value={newChapterName}
 										onChangeText={setNewChapterName}
 										autoFocus
@@ -159,13 +188,13 @@ export default function ExamTrackerScreen() {
 										style={styles.newChapterSaveBtn}
 										onPress={() => handleCreateChapter(subject.id)}
 									>
-										<Ionicons name="checkmark" size={16} color={brand.colors.ink} />
+										<Ionicons name="checkmark" size={16} color={colors.ink} />
 									</Pressable>
 									<Pressable
 										style={styles.newChapterCancelBtn}
 										onPress={() => setActiveSubjectIdForChapter(null)}
 									>
-										<Ionicons name="close" size={16} color={brand.colors.inkSoft} />
+										<Ionicons name="close" size={16} color={colors.inkSoft} />
 									</Pressable>
 								</View>
 							)}
@@ -173,6 +202,41 @@ export default function ExamTrackerScreen() {
 					)
 				})}
 			</ScrollView>
+
+			<Modal visible={!!edit} transparent animationType="fade" onRequestClose={() => setEdit(null)}>
+				{edit && (
+					<View style={styles.modalBackdrop}>
+						<View style={styles.modalCard}>
+							<View style={styles.modalHeader}>
+								<Text style={styles.modalHeaderTitle}>Exam details</Text>
+								<Pressable accessibilityRole="button" accessibilityLabel="Cancel" style={styles.closeBtn} onPress={() => setEdit(null)}>
+									<Ionicons name="close" size={20} color={colors.ink} />
+								</Pressable>
+							</View>
+							<TextInput accessibilityLabel="Exam name" placeholder="Exam name" placeholderTextColor={colors.inkSoft}
+								style={styles.subjectTextInput} value={edit.name} onChangeText={(name) => setEdit({ ...edit, name })} />
+							<TextInput accessibilityLabel="Exam date" placeholder="DD/MM/YYYY" placeholderTextColor={colors.inkSoft}
+								style={styles.subjectTextInput} value={edit.date} onChangeText={(date) => setEdit({ ...edit, date })} />
+							<TextInput accessibilityLabel="Target grade" placeholder="Target grade (optional)" placeholderTextColor={colors.inkSoft}
+								style={styles.subjectTextInput} value={edit.goal} onChangeText={(goal) => setEdit({ ...edit, goal })} />
+							<Text style={styles.boardLabel}>Exam board</Text>
+							<ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.boards}>
+								{examBoards.map((board) => (
+									<Pressable key={board} accessibilityRole="button" accessibilityState={{ selected: edit.board === board }}
+										style={[styles.board, edit.board === board && styles.boardSelected]}
+										onPress={() => setEdit({ ...edit, board: edit.board === board ? undefined : board })}>
+										<Text style={[styles.boardLabel, edit.board === board && styles.boardTextSelected]}>{board}</Text>
+									</Pressable>
+								))}
+							</ScrollView>
+							{!!error && <Text accessibilityLiveRegion="polite" style={styles.targetScoreText}>{error}</Text>}
+							<Pressable accessibilityRole="button" style={styles.saveSubjectBtn} onPress={saveExam} disabled={!edit.name.trim()}>
+								<Text style={styles.saveSubjectBtnText}>Save exam</Text>
+							</Pressable>
+						</View>
+					</View>
+				)}
+			</Modal>
 
 			{/* Add Subject Modal */}
 			{isAddingSubject && (
@@ -182,13 +246,13 @@ export default function ExamTrackerScreen() {
 							<View style={styles.modalHeader}>
 								<Text style={styles.modalHeaderTitle}>Add Syllabus Subject</Text>
 								<Pressable onPress={() => setIsAddingSubject(false)} style={styles.closeBtn}>
-									<Ionicons name="close" size={20} color={brand.colors.ink} />
+									<Ionicons name="close" size={20} color={colors.ink} />
 								</Pressable>
 							</View>
 							<TextInput
 								style={styles.subjectTextInput}
 								placeholder="e.g. Organic Chemistry, Microeconomics, Constitutional Law"
-								placeholderTextColor={brand.colors.inkSoft}
+								placeholderTextColor={colors.inkSoft}
 								value={newSubjectName}
 								onChangeText={setNewSubjectName}
 								autoFocus
@@ -205,9 +269,14 @@ export default function ExamTrackerScreen() {
 }
 
 const styles = StyleSheet.create({
+	boards: { gap: 6, paddingVertical: 8 },
+	board: { minHeight: 44, paddingHorizontal: 12, borderRadius: 999, justifyContent: 'center', backgroundColor: colors.surfaceSoft },
+	boardSelected: { backgroundColor: colors.action },
+	boardLabel: { fontSize: 13, fontWeight: '700', color: colors.ink },
+	boardTextSelected: { color: colors.onAction },
 	container: {
 		flex: 1,
-		backgroundColor: brand.colors.canvas
+		backgroundColor: colors.canvas
 	},
 	header: {
 		flexDirection: 'row',
@@ -217,31 +286,28 @@ const styles = StyleSheet.create({
 		paddingTop: 8,
 		paddingBottom: 10
 	},
-	headerTitle: {
-		fontSize: 18,
-		fontWeight: '800',
-		color: brand.colors.ink
-	},
+	headerTitle: { ...workspaceHeading, fontSize: 28, lineHeight: 35 },
 	addBtn: {
 		width: 40,
 		height: 40,
 		borderRadius: 20,
-		backgroundColor: brand.colors.primary,
+		backgroundColor: colors.primary,
 		alignItems: 'center',
 		justifyContent: 'center',
 		...shadows.soft
 	},
 	scrollContent: {
+		...workspaceContent,
 		paddingHorizontal: 20,
 		paddingTop: 8,
 		paddingBottom: 48,
 		gap: 14
 	},
 	countdownCard: {
-		backgroundColor: brand.colors.surface,
+		backgroundColor: colors.surface,
 		borderRadius: 24,
 		borderWidth: 1,
-		borderColor: brand.colors.border,
+		borderColor: colors.border,
 		padding: 20,
 		...shadows.soft
 	},
@@ -255,7 +321,7 @@ const styles = StyleSheet.create({
 		width: 42,
 		height: 42,
 		borderRadius: 21,
-		backgroundColor: brand.colors.surfaceSoft,
+		backgroundColor: colors.surfaceSoft,
 		alignItems: 'center',
 		justifyContent: 'center'
 	},
@@ -265,12 +331,12 @@ const styles = StyleSheet.create({
 	examNameText: {
 		fontSize: 17,
 		fontWeight: '900',
-		color: brand.colors.ink
+		color: colors.ink
 	},
 	targetScoreText: {
 		fontSize: 12,
 		fontWeight: '700',
-		color: brand.colors.primary,
+		color: colors.primary,
 		marginTop: 2
 	},
 	countdownDigitsRow: {
@@ -282,10 +348,10 @@ const styles = StyleSheet.create({
 	},
 	digitBox: {
 		alignItems: 'center',
-		backgroundColor: brand.colors.canvas,
+		backgroundColor: colors.canvas,
 		borderRadius: 16,
 		borderWidth: 1,
-		borderColor: brand.colors.border,
+		borderColor: colors.border,
 		paddingVertical: 12,
 		paddingHorizontal: 20,
 		minWidth: 110
@@ -293,12 +359,12 @@ const styles = StyleSheet.create({
 	digitNumber: {
 		fontSize: 32,
 		fontWeight: '900',
-		color: brand.colors.ink
+		color: colors.ink
 	},
 	digitLabel: {
 		fontSize: 10,
 		fontWeight: '800',
-		color: brand.colors.inkSoft,
+		color: colors.inkSoft,
 		letterSpacing: 1,
 		marginTop: 4
 	},
@@ -308,23 +374,23 @@ const styles = StyleSheet.create({
 	dividerColon: {
 		fontSize: 24,
 		fontWeight: '900',
-		color: brand.colors.inkSoft
+		color: colors.inkSoft
 	},
 	overallTrack: {
 		height: 8,
-		backgroundColor: brand.colors.surfaceSoft,
+		backgroundColor: colors.surfaceSoft,
 		borderRadius: 4,
 		overflow: 'hidden',
 		marginTop: 14
 	},
 	overallFill: {
 		height: '100%',
-		backgroundColor: brand.colors.primary,
+		backgroundColor: colors.primary,
 		borderRadius: 4
 	},
 	overallCountText: {
 		fontSize: 12,
-		color: brand.colors.inkSoft,
+		color: colors.inkSoft,
 		fontWeight: '600',
 		textAlign: 'center',
 		marginTop: 8
@@ -332,15 +398,15 @@ const styles = StyleSheet.create({
 	sectionHeader: {
 		fontSize: 14,
 		fontWeight: '800',
-		color: brand.colors.ink,
+		color: colors.ink,
 		marginTop: 4,
 		marginBottom: 2
 	},
 	subjectCard: {
-		backgroundColor: brand.colors.surface,
+		backgroundColor: colors.surface,
 		borderRadius: 20,
 		borderWidth: 1,
-		borderColor: brand.colors.border,
+		borderColor: colors.border,
 		padding: 16,
 		...shadows.soft
 	},
@@ -354,7 +420,7 @@ const styles = StyleSheet.create({
 		width: 36,
 		height: 36,
 		borderRadius: 12,
-		backgroundColor: brand.colors.surfaceSoft,
+		backgroundColor: colors.surfaceSoft,
 		alignItems: 'center',
 		justifyContent: 'center'
 	},
@@ -364,11 +430,11 @@ const styles = StyleSheet.create({
 	subjectTitle: {
 		fontSize: 15,
 		fontWeight: '800',
-		color: brand.colors.ink
+		color: colors.ink
 	},
 	subjectStats: {
 		fontSize: 11,
-		color: brand.colors.inkSoft,
+		color: colors.inkSoft,
 		marginTop: 2
 	},
 	addChapterIconBtn: {
@@ -376,14 +442,14 @@ const styles = StyleSheet.create({
 	},
 	subjectTrack: {
 		height: 6,
-		backgroundColor: brand.colors.surfaceSoft,
+		backgroundColor: colors.surfaceSoft,
 		borderRadius: 3,
 		overflow: 'hidden',
 		marginBottom: 12
 	},
 	subjectFill: {
 		height: '100%',
-		backgroundColor: brand.colors.primary
+		backgroundColor: colors.primary
 	},
 	chaptersList: {
 		gap: 8
@@ -394,16 +460,16 @@ const styles = StyleSheet.create({
 		gap: 10,
 		paddingVertical: 6,
 		borderBottomWidth: 1,
-		borderBottomColor: brand.colors.border
+		borderBottomColor: colors.border
 	},
 	chapterTitle: {
 		fontSize: 13,
-		color: brand.colors.ink,
+		color: colors.ink,
 		flex: 1
 	},
 	chapterTitleDone: {
 		textDecorationLine: 'line-through',
-		color: brand.colors.inkSoft
+		color: colors.inkSoft
 	},
 	newChapterInputRow: {
 		flexDirection: 'row',
@@ -413,20 +479,20 @@ const styles = StyleSheet.create({
 	},
 	newChapterInput: {
 		flex: 1,
-		backgroundColor: brand.colors.canvas,
+		backgroundColor: colors.canvas,
 		borderWidth: 1,
-		borderColor: brand.colors.border,
+		borderColor: colors.border,
 		borderRadius: 12,
 		paddingHorizontal: 12,
 		paddingVertical: 8,
 		fontSize: 13,
-		color: brand.colors.ink
+		color: colors.ink
 	},
 	newChapterSaveBtn: {
 		width: 34,
 		height: 34,
 		borderRadius: 10,
-		backgroundColor: brand.colors.primary,
+		backgroundColor: colors.primary,
 		alignItems: 'center',
 		justifyContent: 'center'
 	},
@@ -434,17 +500,17 @@ const styles = StyleSheet.create({
 		width: 34,
 		height: 34,
 		borderRadius: 10,
-		backgroundColor: brand.colors.canvas,
+		backgroundColor: colors.canvas,
 		alignItems: 'center',
 		justifyContent: 'center'
 	},
 	modalBackdrop: {
 		flex: 1,
-		backgroundColor: 'rgba(10,25,20,0.6)',
+		backgroundColor: 'rgba(23,17,14,0.6)',
 		justifyContent: 'flex-end'
 	},
 	modalCard: {
-		backgroundColor: brand.colors.surface,
+		backgroundColor: colors.surface,
 		borderTopLeftRadius: 28,
 		borderTopRightRadius: 28,
 		padding: 24,
@@ -459,29 +525,29 @@ const styles = StyleSheet.create({
 	modalHeaderTitle: {
 		fontSize: 18,
 		fontWeight: '900',
-		color: brand.colors.ink
+		color: colors.ink
 	},
 	closeBtn: {
 		width: 32,
 		height: 32,
 		borderRadius: 16,
-		backgroundColor: brand.colors.surfaceSoft,
+		backgroundColor: colors.surfaceSoft,
 		alignItems: 'center',
 		justifyContent: 'center'
 	},
 	subjectTextInput: {
-		backgroundColor: brand.colors.canvas,
+		backgroundColor: colors.canvas,
 		borderWidth: 1,
-		borderColor: brand.colors.border,
+		borderColor: colors.border,
 		borderRadius: 14,
 		paddingHorizontal: 14,
 		paddingVertical: 12,
 		fontSize: 14,
-		color: brand.colors.ink,
+		color: colors.ink,
 		marginBottom: 16
 	},
 	saveSubjectBtn: {
-		backgroundColor: brand.colors.primary,
+		backgroundColor: colors.primary,
 		paddingVertical: 15,
 		borderRadius: 16,
 		alignItems: 'center',
@@ -490,6 +556,6 @@ const styles = StyleSheet.create({
 	saveSubjectBtnText: {
 		fontSize: 14,
 		fontWeight: '800',
-		color: brand.colors.ink
+		color: colors.onAction
 	}
 })

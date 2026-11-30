@@ -3,8 +3,8 @@ import { View, Text, StyleSheet, ScrollView, Pressable, TextInput, Alert } from 
 import { SafeAreaView } from 'react-native-safe-area-context'
 import { router } from 'expo-router'
 import { Ionicons } from '@expo/vector-icons'
-import { brand, shadows } from '@/constants/brand'
-import { OnboardingBackground } from '@/components/onboarding-background'
+import { workspaceColors as colors, workspaceHeading, workspaceShadows as shadows } from '@/constants/workspace-theme'
+import { WorkspaceBackdrop } from '@/components/workspace-appearance'
 import { HeaderNavButton } from '@/components/header-nav-button'
 
 interface Student {
@@ -23,7 +23,7 @@ const STUDENTS: Student[] = [
 	{
 		id: 's1',
 		name: 'Alex Rivera',
-		exam: 'UPSC Civil Services Prelims',
+		exam: 'GCSE Maths',
 		todayFocusHours: '4.2h',
 		weeklyHours: '28.5h',
 		streak: 7,
@@ -34,7 +34,7 @@ const STUDENTS: Student[] = [
 	{
 		id: 's2',
 		name: 'Jordan Hayes',
-		exam: 'MCAT Medical Boards',
+		exam: 'UCAT preparation',
 		todayFocusHours: '3.1h',
 		weeklyHours: '22.0h',
 		streak: 4,
@@ -45,7 +45,7 @@ const STUDENTS: Student[] = [
 	{
 		id: 's3',
 		name: 'Maya Patel',
-		exam: 'JEE Advanced STEM',
+		exam: 'A level Physics',
 		todayFocusHours: '5.5h',
 		weeklyHours: '34.2h',
 		streak: 12,
@@ -67,9 +67,9 @@ export default function MentorDashboardScreen() {
 
 	return (
 		<SafeAreaView style={styles.container}>
-			<OnboardingBackground />
+			<WorkspaceBackdrop />
 			<View style={styles.header}>
-				<HeaderNavButton icon="arrow-back" fallbackHref="/(tabs)" />
+				<HeaderNavButton icon="arrow-back" fallbackHref="/dashboard" />
 				<Text style={styles.headerTitle}>Mentor / Parent View</Text>
 				<View style={styles.readOnlyBadge}>
 					<Text style={styles.readOnlyText}>READ-ONLY</Text>
@@ -139,7 +139,7 @@ export default function MentorDashboardScreen() {
 				{/* Group & Cohort Summary */}
 				<View style={styles.card}>
 					<View style={styles.cardHeader}>
-						<Ionicons name="bar-chart-outline" size={18} color={brand.colors.primary} />
+						<Ionicons name="bar-chart-outline" size={18} color={colors.primary} />
 						<Text style={styles.cardTitle}>Cohort Performance Report</Text>
 					</View>
 					<Text style={styles.cohortBody}>
@@ -157,7 +157,7 @@ export default function MentorDashboardScreen() {
 					<TextInput
 						style={styles.noteInput}
 						placeholder="e.g. Outstanding consistency on Polity revision this week. Keep the momentum high!"
-						placeholderTextColor={brand.colors.inkSoft}
+						placeholderTextColor={colors.inkSoft}
 						value={mentorNote}
 						onChangeText={setMentorNote}
 						multiline
@@ -165,7 +165,7 @@ export default function MentorDashboardScreen() {
 					/>
 
 					<Pressable style={styles.sendNoteBtn} onPress={handleSendNote}>
-						<Ionicons name="paper-plane-outline" size={16} color={brand.colors.ink} />
+						<Ionicons name="paper-plane-outline" size={16} color={colors.ink} />
 						<Text style={styles.sendNoteBtnText}>Send Encouragement Note</Text>
 					</Pressable>
 				</View>
@@ -177,7 +177,7 @@ export default function MentorDashboardScreen() {
 const styles = StyleSheet.create({
 	container: {
 		flex: 1,
-		backgroundColor: brand.colors.canvas
+		backgroundColor: colors.canvas
 	},
 	header: {
 		flexDirection: 'row',
@@ -188,12 +188,12 @@ const styles = StyleSheet.create({
 		paddingBottom: 10
 	},
 	headerTitle: {
-		fontSize: 18,
-		fontWeight: '800',
-		color: brand.colors.ink
+		...workspaceHeading,
+		fontSize: 26,
+		lineHeight: 32
 	},
 	readOnlyBadge: {
-		backgroundColor: brand.colors.surfaceSoft,
+		backgroundColor: colors.surfaceSoft,
 		paddingHorizontal: 8,
 		paddingVertical: 4,
 		borderRadius: 6
@@ -201,7 +201,7 @@ const styles = StyleSheet.create({
 	readOnlyText: {
 		fontSize: 10,
 		fontWeight: '800',
-		color: brand.colors.primary,
+		color: colors.primary,
 		letterSpacing: 0.5
 	},
 	scrollContent: {
@@ -213,7 +213,7 @@ const styles = StyleSheet.create({
 	sectionHeader: {
 		fontSize: 13,
 		fontWeight: '800',
-		color: brand.colors.inkSoft,
+		color: colors.inkSoft,
 		textTransform: 'uppercase',
 		letterSpacing: 1,
 		marginBottom: 4
@@ -226,53 +226,53 @@ const styles = StyleSheet.create({
 		flexDirection: 'row',
 		alignItems: 'center',
 		gap: 10,
-		backgroundColor: brand.colors.surface,
+		backgroundColor: colors.surface,
 		borderWidth: 1,
-		borderColor: brand.colors.border,
+		borderColor: colors.border,
 		paddingHorizontal: 14,
 		paddingVertical: 10,
 		borderRadius: 16
 	},
 	studentPillActive: {
-		backgroundColor: brand.colors.primarySoft,
-		borderColor: brand.colors.primary
+		backgroundColor: colors.primarySoft,
+		borderColor: colors.primary
 	},
 	studentAvatar: {
 		width: 32,
 		height: 32,
 		borderRadius: 16,
-		backgroundColor: brand.colors.surfaceSoft,
+		backgroundColor: colors.surfaceSoft,
 		alignItems: 'center',
 		justifyContent: 'center'
 	},
 	studentAvatarActive: {
-		backgroundColor: brand.colors.surface
+		backgroundColor: colors.surface
 	},
 	studentAvatarText: {
 		fontSize: 12,
 		fontWeight: '800',
-		color: brand.colors.primary
+		color: colors.primary
 	},
 	studentAvatarTextActive: {
-		color: brand.colors.ink
+		color: colors.ink
 	},
 	studentPillName: {
 		fontSize: 13,
 		fontWeight: '800',
-		color: brand.colors.ink
+		color: colors.ink
 	},
 	studentPillNameActive: {
-		color: brand.colors.ink
+		color: colors.ink
 	},
 	studentPillExam: {
 		fontSize: 11,
-		color: brand.colors.inkSoft
+		color: colors.inkSoft
 	},
 	overviewCard: {
-		backgroundColor: brand.colors.surface,
+		backgroundColor: colors.surface,
 		borderRadius: 24,
 		borderWidth: 1,
-		borderColor: brand.colors.border,
+		borderColor: colors.border,
 		padding: 20,
 		...shadows.soft
 	},
@@ -285,16 +285,16 @@ const styles = StyleSheet.create({
 	studentFullName: {
 		fontSize: 20,
 		fontWeight: '900',
-		color: brand.colors.ink
+		color: colors.ink
 	},
 	studentExamTarget: {
 		fontSize: 12,
-		color: brand.colors.primary,
+		color: colors.primary,
 		fontWeight: '700',
 		marginTop: 2
 	},
 	compliancePill: {
-		backgroundColor: brand.colors.surfaceSoft,
+		backgroundColor: colors.surfaceSoft,
 		paddingHorizontal: 10,
 		paddingVertical: 5,
 		borderRadius: 999
@@ -302,41 +302,41 @@ const styles = StyleSheet.create({
 	complianceText: {
 		fontSize: 11,
 		fontWeight: '800',
-		color: brand.colors.primary
+		color: colors.primary
 	},
 	metricGrid: {
 		flexDirection: 'row',
 		flexWrap: 'wrap',
 		gap: 10,
 		borderTopWidth: 1,
-		borderTopColor: brand.colors.border,
+		borderTopColor: colors.border,
 		paddingTop: 14
 	},
 	metricItem: {
 		width: '47%',
-		backgroundColor: brand.colors.canvas,
+		backgroundColor: colors.canvas,
 		borderRadius: 14,
 		padding: 12,
 		borderWidth: 1,
-		borderColor: brand.colors.border
+		borderColor: colors.border
 	},
 	metricValue: {
 		fontSize: 18,
 		fontWeight: '900',
-		color: brand.colors.ink
+		color: colors.ink
 	},
 	metricLabel: {
 		fontSize: 9,
 		fontWeight: '800',
-		color: brand.colors.inkSoft,
+		color: colors.inkSoft,
 		letterSpacing: 0.5,
 		marginTop: 2
 	},
 	card: {
-		backgroundColor: brand.colors.surface,
+		backgroundColor: colors.surface,
 		borderRadius: 20,
 		borderWidth: 1,
-		borderColor: brand.colors.border,
+		borderColor: colors.border,
 		padding: 18,
 		...shadows.soft
 	},
@@ -349,27 +349,27 @@ const styles = StyleSheet.create({
 	cardTitle: {
 		fontSize: 15,
 		fontWeight: '800',
-		color: brand.colors.ink
+		color: colors.ink
 	},
 	cardDesc: {
 		fontSize: 13,
-		color: brand.colors.inkSoft,
+		color: colors.inkSoft,
 		lineHeight: 19,
 		marginVertical: 8
 	},
 	cohortBody: {
 		fontSize: 13,
 		lineHeight: 20,
-		color: brand.colors.inkSoft
+		color: colors.inkSoft
 	},
 	noteInput: {
-		backgroundColor: brand.colors.canvas,
+		backgroundColor: colors.canvas,
 		borderWidth: 1,
-		borderColor: brand.colors.border,
+		borderColor: colors.border,
 		borderRadius: 14,
 		padding: 12,
 		fontSize: 13,
-		color: brand.colors.ink,
+		color: colors.ink,
 		minHeight: 80,
 		textAlignVertical: 'top',
 		marginBottom: 12
@@ -379,13 +379,13 @@ const styles = StyleSheet.create({
 		alignItems: 'center',
 		justifyContent: 'center',
 		gap: 6,
-		backgroundColor: brand.colors.primary,
+		backgroundColor: colors.surfaceRaised,
 		paddingVertical: 14,
 		borderRadius: 14
 	},
 	sendNoteBtnText: {
 		fontSize: 13,
 		fontWeight: '800',
-		color: brand.colors.ink
+		color: colors.ink
 	}
 })

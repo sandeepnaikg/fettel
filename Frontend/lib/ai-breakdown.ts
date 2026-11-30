@@ -1,5 +1,6 @@
 import { LEARNING_TRACKS, type LearningTrackId } from '@/constants/learning';
 import { detectCrisisSignal, sanitizeAIGeneratedText } from '@/lib/ai-guardrails';
+import { requestTaraGuidance } from '@/lib/tara-api';
 
 export type BreakdownSource = 'ai' | 'fallback';
 
@@ -18,7 +19,7 @@ export interface BreakdownResult {
   model: string;
 }
 
-const DEFAULT_MODEL = 'gemini-2.5-flash';
+const DEFAULT_MODEL = 'Tara';
 
 function sanitizeSteps(steps: string[], maxSteps = 6): string[] {
   const cleaned = steps
@@ -96,7 +97,7 @@ function buildFallbackSteps(request: BreakdownRequest): string[] {
     ], request.maxSteps);
   }
 
-  if (/mock|test|mcq|pyq|question|practice/.test(normalized)) {
+  if (/mock|test|mcq|past paper|question|practice/.test(normalized)) {
     return sanitizeSteps([
       'Start with a timed set and track accuracy per section.',
       'Tag each wrong answer by reason: concept, calculation, or haste.',
@@ -113,7 +114,7 @@ function buildFallbackSteps(request: BreakdownRequest): string[] {
   ], request.maxSteps);
 }
 
-async function fetchGeminiBreakdown(request: BreakdownRequest, apiKey: string): Promise<string[]> {
+async function requestBreakdown(request: BreakdownRequest): Promise<string[]> {
   const trackLabel = inferTrackLabel(request.trackId);
   const prompt = [
     'You are a precise study execution coach for students.',
@@ -127,29 +128,7 @@ async function fetchGeminiBreakdown(request: BreakdownRequest, apiKey: string): 
     .filter(Boolean)
     .join('\n');
 
-  const response = await fetch(
-    `https://generativelanguage.googleapis.com/v1beta/models/${DEFAULT_MODEL}:generateContent?key=${apiKey}`,
-    {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        contents: [{ role: 'user', parts: [{ text: prompt }] }],
-        generationConfig: {
-          temperature: 0.3,
-          topP: 0.9,
-          maxOutputTokens: 300,
-        },
-      }),
-    }
-  );
-
-  const data = await response.json();
-  if (!response.ok) {
-    const message = data?.error?.message ?? 'Gemini request failed';
-    throw new Error(message);
-  }
-
-  const text = data?.candidates?.[0]?.content?.parts?.map((part: { text?: string }) => part.text ?? '').join('\n') ?? '';
+  const { text } = await requestTaraGuidance(prompt);
   const steps = parseModelResponseToSteps(text);
 
   if (steps.length < 3) {
@@ -176,7 +155,7 @@ export async function generateAIBreakdown(request: BreakdownRequest): Promise<Br
       steps: [
         'Pause and take 3 slow grounding breaths.',
         'Step away from all screens and drink a glass of water.',
-        'Reach out to someone you trust or call Tele-MANAS (14416) / 988.',
+        'Reach out to someone you trust. You can find UK support in Wellbeing.',
         'Remember: your wellbeing is far more important than any task.',
       ],
       source: 'fallback',
@@ -185,18 +164,8 @@ export async function generateAIBreakdown(request: BreakdownRequest): Promise<Br
     };
   }
 
-  const apiKey = process.env.EXPO_PUBLIC_GEMINI_API_KEY?.trim();
-  if (!apiKey) {
-    return {
-      steps: buildFallbackSteps(request),
-      source: 'fallback',
-      note: 'AI key missing, using local smart fallback breakdown.',
-      model: DEFAULT_MODEL,
-    };
-  }
-
   try {
-    const steps = await fetchGeminiBreakdown(request, apiKey);
+    const steps = await requestBreakdown(request);
     return {
       steps,
       source: 'ai',
@@ -207,7 +176,7 @@ export async function generateAIBreakdown(request: BreakdownRequest): Promise<Br
     return {
       steps: buildFallbackSteps(request),
       source: 'fallback',
-      note: 'AI temporarily unavailable, switched to reliable fallback breakdown.',
+      note: 'Suggested revision steps.',
       model: DEFAULT_MODEL,
     };
   }

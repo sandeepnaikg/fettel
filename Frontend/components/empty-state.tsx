@@ -1,7 +1,9 @@
 import React from 'react'
 import { View, Text, StyleSheet, Pressable } from 'react-native'
 import { Ionicons } from '@expo/vector-icons'
-import { brand, shadows } from '@/constants/brand'
+import { shadows } from '@/constants/brand'
+import { lightColors, workspaceColors, type SharedColors } from '@/constants/workspace-theme'
+import { useAppColors } from '@/components/workspace-appearance'
 
 interface EmptyStateProps {
 	icon?: React.ComponentProps<typeof Ionicons>['name']
@@ -18,10 +20,12 @@ export function EmptyState({
 	actionLabel,
 	onAction
 }: EmptyStateProps) {
+	const colors = useAppColors()
+	const styles = colors === workspaceColors ? workspaceStyles : lightStyles
 	return (
 		<View style={styles.container}>
 			<View style={styles.iconCircle}>
-				<Ionicons name={icon} size={32} color={brand.colors.primary} />
+				<Ionicons name={icon} size={32} color={colors.primary} />
 			</View>
 			<Text style={styles.title}>{title}</Text>
 			<Text style={styles.description}>{description}</Text>
@@ -34,16 +38,16 @@ export function EmptyState({
 	)
 }
 
-const styles = StyleSheet.create({
+const makeStyles = (colors: SharedColors) => StyleSheet.create({
 	container: {
 		alignItems: 'center',
 		justifyContent: 'center',
 		paddingVertical: 36,
 		paddingHorizontal: 24,
-		backgroundColor: brand.colors.surface,
+		backgroundColor: colors.surface,
 		borderRadius: 24,
 		borderWidth: 1,
-		borderColor: brand.colors.border,
+		borderColor: colors.border,
 		marginVertical: 12,
 		...shadows.soft
 	},
@@ -51,7 +55,7 @@ const styles = StyleSheet.create({
 		width: 64,
 		height: 64,
 		borderRadius: 32,
-		backgroundColor: brand.colors.surfaceSoft,
+		backgroundColor: colors.surfaceSoft,
 		alignItems: 'center',
 		justifyContent: 'center',
 		marginBottom: 16
@@ -59,20 +63,20 @@ const styles = StyleSheet.create({
 	title: {
 		fontSize: 18,
 		fontWeight: '800',
-		color: brand.colors.ink,
+		color: colors.ink,
 		textAlign: 'center',
 		marginBottom: 6
 	},
 	description: {
 		fontSize: 14,
-		color: brand.colors.inkSoft,
+		color: colors.inkSoft,
 		textAlign: 'center',
 		lineHeight: 20,
 		maxWidth: 280,
 		marginBottom: 16
 	},
 	actionBtn: {
-		backgroundColor: brand.colors.primary,
+		backgroundColor: colors.primary,
 		paddingHorizontal: 20,
 		paddingVertical: 12,
 		borderRadius: 999,
@@ -80,8 +84,11 @@ const styles = StyleSheet.create({
 		justifyContent: 'center'
 	},
 	actionBtnText: {
-		color: brand.colors.ink,
+		color: colors.onPrimary,
 		fontSize: 14,
 		fontWeight: '700'
 	}
 })
+
+const lightStyles = makeStyles(lightColors)
+const workspaceStyles = makeStyles(workspaceColors)

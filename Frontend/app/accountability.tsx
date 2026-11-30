@@ -3,9 +3,9 @@ import { View, Text, StyleSheet, ScrollView, Pressable, TextInput, Alert, Modal 
 import { SafeAreaView } from 'react-native-safe-area-context'
 import { router } from 'expo-router'
 import { Ionicons } from '@expo/vector-icons'
-import { brand, shadows } from '@/constants/brand'
+import { workspaceColors as colors, workspaceHeading, workspaceShadows as shadows } from '@/constants/workspace-theme'
 import { useAppContext } from '@/context/AppContext'
-import { OnboardingBackground } from '@/components/onboarding-background'
+import { WorkspaceBackdrop } from '@/components/workspace-appearance'
 import { HeaderNavButton } from '@/components/header-nav-button'
 
 export default function AccountabilityScreen() {
@@ -35,12 +35,12 @@ export default function AccountabilityScreen() {
 
 	return (
 		<SafeAreaView style={styles.container}>
-			<OnboardingBackground />
+			<WorkspaceBackdrop />
 			<View style={styles.header}>
-				<HeaderNavButton icon="arrow-back" fallbackHref="/(tabs)" />
+				<HeaderNavButton icon="arrow-back" fallbackHref="/dashboard" />
 				<Text style={styles.headerTitle}>Accountability Partners</Text>
 				<Pressable style={styles.addBtn} onPress={() => setIsInviting(true)}>
-					<Ionicons name="person-add" size={18} color={brand.colors.ink} />
+					<Ionicons name="person-add" size={18} color={colors.ink} />
 				</Pressable>
 			</View>
 
@@ -48,7 +48,7 @@ export default function AccountabilityScreen() {
 				{/* Partner Code Share Hero */}
 				<View style={styles.inviteHeroCard}>
 					<View style={styles.heroTop}>
-						<Ionicons name="people-circle-outline" size={28} color={brand.colors.primary} />
+						<Ionicons name="people-circle-outline" size={28} color={colors.primary} />
 						<Text style={styles.heroTitle}>Your Study Code</Text>
 					</View>
 					<Text style={styles.heroCode}>SAGE-8842-FOCUS</Text>
@@ -61,7 +61,7 @@ export default function AccountabilityScreen() {
 							Alert.alert('Code Copied', 'Your study invite code SAGE-8842-FOCUS is ready to share.')
 						}}
 					>
-						<Ionicons name="copy-outline" size={16} color={brand.colors.ink} />
+						<Ionicons name="copy-outline" size={16} color={colors.ink} />
 						<Text style={styles.shareCodeBtnText}>Copy & Invite Friend</Text>
 					</Pressable>
 				</View>
@@ -130,13 +130,13 @@ export default function AccountabilityScreen() {
 									style={styles.nudgeBtn}
 									onPress={() => handleNudge(partner.id, partner.name)}
 								>
-									<Ionicons name="flash" size={14} color={brand.colors.ink} />
+									<Ionicons name="flash" size={14} color={colors.ink} />
 									<Text style={styles.nudgeBtnText}>Nudge</Text>
 								</Pressable>
 							</View>
 
 							<View style={styles.currentTaskCard}>
-								<Ionicons name="book-outline" size={14} color={brand.colors.primary} />
+								<Ionicons name="book-outline" size={14} color={colors.primary} />
 								<Text style={styles.currentTaskText} numberOfLines={1}>
 									{partner.currentTask}
 								</Text>
@@ -161,14 +161,14 @@ export default function AccountabilityScreen() {
 							<View style={styles.modalHeader}>
 								<Text style={styles.modalHeaderTitle}>Add Study Partner</Text>
 								<Pressable onPress={() => setIsInviting(false)} style={styles.closeBtn}>
-									<Ionicons name="close" size={20} color={brand.colors.ink} />
+									<Ionicons name="close" size={20} color={colors.ink} />
 								</Pressable>
 							</View>
 							<Text style={styles.modalLabel}>Enter Partner’s Sage Code or Name</Text>
 							<TextInput
 								style={styles.modalInput}
 								placeholder="e.g. SAGE-4921 or Jordan Hayes"
-								placeholderTextColor={brand.colors.inkSoft}
+								placeholderTextColor={colors.inkSoft}
 								value={inviteInput}
 								onChangeText={setInviteInput}
 								autoFocus
@@ -187,7 +187,7 @@ export default function AccountabilityScreen() {
 const styles = StyleSheet.create({
 	container: {
 		flex: 1,
-		backgroundColor: brand.colors.canvas
+		backgroundColor: colors.canvas
 	},
 	header: {
 		flexDirection: 'row',
@@ -198,15 +198,15 @@ const styles = StyleSheet.create({
 		paddingBottom: 10
 	},
 	headerTitle: {
-		fontSize: 18,
-		fontWeight: '800',
-		color: brand.colors.ink
+		...workspaceHeading,
+		fontSize: 26,
+		lineHeight: 32
 	},
 	addBtn: {
 		width: 40,
 		height: 40,
 		borderRadius: 20,
-		backgroundColor: brand.colors.primary,
+		backgroundColor: colors.surfaceRaised,
 		alignItems: 'center',
 		justifyContent: 'center',
 		...shadows.soft
@@ -218,10 +218,10 @@ const styles = StyleSheet.create({
 		gap: 14
 	},
 	inviteHeroCard: {
-		backgroundColor: brand.colors.surface,
+		backgroundColor: colors.surface,
 		borderRadius: 24,
 		borderWidth: 1,
-		borderColor: brand.colors.border,
+		borderColor: colors.border,
 		padding: 20,
 		alignItems: 'center',
 		...shadows.soft
@@ -235,19 +235,19 @@ const styles = StyleSheet.create({
 	heroTitle: {
 		fontSize: 16,
 		fontWeight: '800',
-		color: brand.colors.ink
+		color: colors.ink
 	},
 	heroCode: {
 		fontSize: 22,
 		fontWeight: '900',
-		color: brand.colors.primary,
+		color: colors.primary,
 		letterSpacing: 2,
 		marginVertical: 6
 	},
 	heroDesc: {
 		fontSize: 12,
 		lineHeight: 18,
-		color: brand.colors.inkSoft,
+		color: colors.inkSoft,
 		textAlign: 'center',
 		marginBottom: 16
 	},
@@ -255,7 +255,7 @@ const styles = StyleSheet.create({
 		flexDirection: 'row',
 		alignItems: 'center',
 		gap: 6,
-		backgroundColor: brand.colors.primary,
+		backgroundColor: colors.surfaceRaised,
 		paddingHorizontal: 18,
 		paddingVertical: 12,
 		borderRadius: 14,
@@ -264,14 +264,14 @@ const styles = StyleSheet.create({
 	shareCodeBtnText: {
 		fontSize: 13,
 		fontWeight: '800',
-		color: brand.colors.ink
+		color: colors.ink
 	},
 	metricCard: {
 		flexDirection: 'row',
-		backgroundColor: brand.colors.surface,
+		backgroundColor: colors.surface,
 		borderRadius: 20,
 		borderWidth: 1,
-		borderColor: brand.colors.border,
+		borderColor: colors.border,
 		padding: 16,
 		...shadows.soft
 	},
@@ -282,23 +282,23 @@ const styles = StyleSheet.create({
 	metricNumber: {
 		fontSize: 24,
 		fontWeight: '900',
-		color: brand.colors.ink
+		color: colors.ink
 	},
 	metricLabel: {
 		fontSize: 11,
-		color: brand.colors.inkSoft,
+		color: colors.inkSoft,
 		fontWeight: '700',
 		marginTop: 2
 	},
 	metricDivider: {
 		width: 1,
 		height: '100%',
-		backgroundColor: brand.colors.border
+		backgroundColor: colors.border
 	},
 	sectionHeading: {
 		fontSize: 14,
 		fontWeight: '800',
-		color: brand.colors.ink,
+		color: colors.ink,
 		marginTop: 6
 	},
 	pendingSection: {
@@ -308,10 +308,10 @@ const styles = StyleSheet.create({
 		flexDirection: 'row',
 		alignItems: 'center',
 		gap: 12,
-		backgroundColor: brand.colors.surface,
+		backgroundColor: colors.surface,
 		borderRadius: 18,
 		borderWidth: 1,
-		borderColor: brand.colors.border,
+		borderColor: colors.border,
 		padding: 14,
 		...shadows.soft
 	},
@@ -319,7 +319,7 @@ const styles = StyleSheet.create({
 		width: 44,
 		height: 44,
 		borderRadius: 22,
-		backgroundColor: brand.colors.surfaceSoft,
+		backgroundColor: colors.surfaceSoft,
 		alignItems: 'center',
 		justifyContent: 'center',
 		position: 'relative'
@@ -327,7 +327,7 @@ const styles = StyleSheet.create({
 	partnerAvatarInitials: {
 		fontSize: 15,
 		fontWeight: '800',
-		color: brand.colors.primary
+		color: colors.primary
 	},
 	liveFocusPulse: {
 		position: 'absolute',
@@ -336,9 +336,9 @@ const styles = StyleSheet.create({
 		width: 12,
 		height: 12,
 		borderRadius: 6,
-		backgroundColor: brand.colors.primary,
+		backgroundColor: colors.surfaceRaised,
 		borderWidth: 2,
-		borderColor: brand.colors.surface
+		borderColor: colors.surface
 	},
 	pendingInfo: {
 		flex: 1
@@ -346,15 +346,15 @@ const styles = StyleSheet.create({
 	pendingName: {
 		fontSize: 14,
 		fontWeight: '800',
-		color: brand.colors.ink
+		color: colors.ink
 	},
 	pendingSub: {
 		fontSize: 11,
-		color: brand.colors.inkSoft,
+		color: colors.inkSoft,
 		marginTop: 2
 	},
 	acceptBtn: {
-		backgroundColor: brand.colors.primary,
+		backgroundColor: colors.surfaceRaised,
 		paddingHorizontal: 14,
 		paddingVertical: 8,
 		borderRadius: 10
@@ -362,13 +362,13 @@ const styles = StyleSheet.create({
 	acceptBtnText: {
 		fontSize: 12,
 		fontWeight: '800',
-		color: brand.colors.ink
+		color: colors.ink
 	},
 	partnerCard: {
-		backgroundColor: brand.colors.surface,
+		backgroundColor: colors.surface,
 		borderRadius: 20,
 		borderWidth: 1,
-		borderColor: brand.colors.border,
+		borderColor: colors.border,
 		padding: 16,
 		...shadows.soft
 	},
@@ -384,7 +384,7 @@ const styles = StyleSheet.create({
 	partnerName: {
 		fontSize: 15,
 		fontWeight: '800',
-		color: brand.colors.ink
+		color: colors.ink
 	},
 	statusRow: {
 		flexDirection: 'row',
@@ -398,21 +398,21 @@ const styles = StyleSheet.create({
 		borderRadius: 3
 	},
 	statusDotFocusing: {
-		backgroundColor: brand.colors.primary
+		backgroundColor: colors.primary
 	},
 	statusDotOnline: {
-		backgroundColor: '#6EC3D9'
+		backgroundColor: '#b2927c'
 	},
 	statusText: {
 		fontSize: 11,
 		fontWeight: '700',
-		color: brand.colors.inkSoft
+		color: colors.inkSoft
 	},
 	nudgeBtn: {
 		flexDirection: 'row',
 		alignItems: 'center',
 		gap: 4,
-		backgroundColor: brand.colors.surfaceSoft,
+		backgroundColor: colors.surfaceSoft,
 		paddingHorizontal: 12,
 		paddingVertical: 8,
 		borderRadius: 12
@@ -420,22 +420,22 @@ const styles = StyleSheet.create({
 	nudgeBtnText: {
 		fontSize: 12,
 		fontWeight: '800',
-		color: brand.colors.ink
+		color: colors.ink
 	},
 	currentTaskCard: {
 		flexDirection: 'row',
 		alignItems: 'center',
 		gap: 8,
-		backgroundColor: brand.colors.canvas,
+		backgroundColor: colors.canvas,
 		borderRadius: 12,
 		padding: 10,
 		borderWidth: 1,
-		borderColor: brand.colors.border,
+		borderColor: colors.border,
 		marginBottom: 10
 	},
 	currentTaskText: {
 		fontSize: 12,
-		color: brand.colors.ink,
+		color: colors.ink,
 		fontWeight: '600',
 		flex: 1
 	},
@@ -443,21 +443,21 @@ const styles = StyleSheet.create({
 		flexDirection: 'row',
 		justifyContent: 'space-between',
 		borderTopWidth: 1,
-		borderTopColor: brand.colors.border,
+		borderTopColor: colors.border,
 		paddingTop: 8
 	},
 	partnerStatText: {
 		fontSize: 11,
 		fontWeight: '700',
-		color: brand.colors.inkSoft
+		color: colors.inkSoft
 	},
 	modalBackdrop: {
 		flex: 1,
-		backgroundColor: 'rgba(10,25,20,0.6)',
+		backgroundColor: 'rgba(23,17,14,0.7)',
 		justifyContent: 'flex-end'
 	},
 	modalCard: {
-		backgroundColor: brand.colors.surface,
+		backgroundColor: colors.surface,
 		borderTopLeftRadius: 28,
 		borderTopRightRadius: 28,
 		padding: 24,
@@ -472,35 +472,35 @@ const styles = StyleSheet.create({
 	modalHeaderTitle: {
 		fontSize: 18,
 		fontWeight: '900',
-		color: brand.colors.ink
+		color: colors.ink
 	},
 	closeBtn: {
 		width: 32,
 		height: 32,
 		borderRadius: 16,
-		backgroundColor: brand.colors.surfaceSoft,
+		backgroundColor: colors.surfaceSoft,
 		alignItems: 'center',
 		justifyContent: 'center'
 	},
 	modalLabel: {
 		fontSize: 12,
 		fontWeight: '700',
-		color: brand.colors.inkSoft,
+		color: colors.inkSoft,
 		marginBottom: 8
 	},
 	modalInput: {
-		backgroundColor: brand.colors.canvas,
+		backgroundColor: colors.canvas,
 		borderWidth: 1,
-		borderColor: brand.colors.border,
+		borderColor: colors.border,
 		borderRadius: 14,
 		paddingHorizontal: 14,
 		paddingVertical: 12,
 		fontSize: 14,
-		color: brand.colors.ink,
+		color: colors.ink,
 		marginBottom: 16
 	},
 	sendInviteBtn: {
-		backgroundColor: brand.colors.primary,
+		backgroundColor: colors.surfaceRaised,
 		paddingVertical: 15,
 		borderRadius: 16,
 		alignItems: 'center',
@@ -509,6 +509,6 @@ const styles = StyleSheet.create({
 	sendInviteBtnText: {
 		fontSize: 14,
 		fontWeight: '800',
-		color: brand.colors.ink
+		color: colors.ink
 	}
 })

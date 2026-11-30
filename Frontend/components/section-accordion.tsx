@@ -9,8 +9,9 @@ import {
 	type ViewStyle
 } from 'react-native'
 import { Ionicons } from '@expo/vector-icons'
+import { lightColors, workspaceColors, type SharedColors } from '@/constants/workspace-theme'
+import { useAppColors } from '@/components/workspace-appearance'
 
-import { brand } from '@/constants/brand'
 
 type SectionAccordionProps = {
 	title: string
@@ -35,11 +36,18 @@ export function SectionAccordion({
 	titleStyle,
 	subtitleStyle
 }: SectionAccordionProps) {
+	const colors = useAppColors()
+	const styles = colors === workspaceColors ? workspaceStyles : lightStyles
 	const [expanded, setExpanded] = useState(initialExpanded)
 
 	return (
 		<View style={containerStyle}>
-			<Pressable style={[styles.header, headerStyle]} onPress={() => setExpanded((prev) => !prev)}>
+			<Pressable
+				accessibilityRole="button"
+				accessibilityState={{ expanded }}
+				style={[styles.header, headerStyle]}
+				onPress={() => setExpanded((prev) => !prev)}
+			>
 				<View style={styles.copy}>
 					<Text style={[styles.title, titleStyle]}>{title}</Text>
 					{subtitle ? <Text style={[styles.subtitle, subtitleStyle]}>{subtitle}</Text> : null}
@@ -48,7 +56,7 @@ export function SectionAccordion({
 					<Ionicons
 						name={expanded ? 'chevron-up' : 'chevron-down'}
 						size={18}
-						color={brand.colors.inkSoft}
+						color={colors.inkSoft}
 					/>
 				</View>
 			</Pressable>
@@ -57,7 +65,7 @@ export function SectionAccordion({
 	)
 }
 
-const styles = StyleSheet.create({
+const makeStyles = (colors: SharedColors) => StyleSheet.create({
 	header: {
 		flexDirection: 'row',
 		alignItems: 'flex-start',
@@ -68,13 +76,13 @@ const styles = StyleSheet.create({
 		flex: 1
 	},
 	title: {
-		color: brand.colors.ink,
+		color: colors.ink,
 		fontSize: 18,
 		fontWeight: '800',
 		marginBottom: 2
 	},
 	subtitle: {
-		color: brand.colors.inkSoft,
+		color: colors.inkSoft,
 		fontSize: 13,
 		lineHeight: 19
 	},
@@ -86,3 +94,6 @@ const styles = StyleSheet.create({
 		justifyContent: 'center'
 	}
 })
+
+const lightStyles = makeStyles(lightColors)
+const workspaceStyles = makeStyles(workspaceColors)

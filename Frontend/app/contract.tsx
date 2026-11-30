@@ -1,389 +1,287 @@
 import React, { useState } from 'react'
-import { createCompactStyles } from '@/constants/compact'
-import { Platform, Pressable, Text, View, useWindowDimensions } from 'react-native'
-import { useSafeAreaInsets } from 'react-native-safe-area-context'
+import { Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
+import { SafeAreaView } from 'react-native-safe-area-context'
 import { Ionicons } from '@expo/vector-icons'
 import { router } from 'expo-router'
 import * as Haptics from 'expo-haptics'
+import { Image } from 'expo-image'
+import { LinearGradient } from 'expo-linear-gradient'
 
-import { OnboardingBackground } from '@/components/onboarding-background'
-import { OnboardingCloud } from '@/components/onboarding-cloud'
+import { HeaderNavButton } from '@/components/header-nav-button'
 
 const MAX_SELECTIONS = 3
-
-const EMOTIONS = [
-	{
-		label: 'Anxious',
-		description: 'Start softer and lower the noise around you.',
-		icon: 'rainy-outline'
-	},
-	{
-		label: 'Happy',
-		description: 'Use the good energy for something meaningful.',
-		icon: 'sunny-outline'
-	},
-	{
-		label: 'Upset',
-		description: 'Take one steady step before reacting to the day.',
-		icon: 'water-outline'
-	},
-	{
-		label: 'Calm',
-		description: 'Protect this quiet state and keep your pace gentle.',
-		icon: 'leaf-outline'
-	},
-	{
-		label: 'Stressed',
-		description: 'Shrink the next move so it feels possible again.',
-		icon: 'flash-outline'
-	},
-	{
-		label: 'Excited',
-		description: 'Channel the momentum into one clear next action.',
-		icon: 'sparkles-outline'
-	}
+const EMOTION_ROWS = [
+	[
+		{ label: 'Anxious', icon: 'rainy-outline', tint: '#d2dcfa', ink: '#354673' },
+		{ label: 'Happy', icon: 'sunny-outline', tint: '#fae6b5', ink: '#674910' }
+	],
+	[
+		{ label: 'Upset', icon: 'water-outline', tint: '#f2d7e2', ink: '#723d57' },
+		{ label: 'Calm', icon: 'leaf-outline', tint: '#cef0db', ink: '#245849' }
+	],
+	[
+		{ label: 'Stressed', icon: 'flash-outline', tint: '#f5d8be', ink: '#784720' },
+		{ label: 'Excited', icon: 'sparkles-outline', tint: '#e7d8fa', ink: '#56397c' }
+	]
 ] as const
 
-type EmotionLabel = (typeof EMOTIONS)[number]['label']
+type EmotionLabel = (typeof EMOTION_ROWS)[number][number]['label']
 
 export default function ContractScreen() {
-	const insets = useSafeAreaInsets()
-	const { width, height } = useWindowDimensions()
 	const [selectedEmotions, setSelectedEmotions] = useState<EmotionLabel[]>([])
-
-	const compactLayout = height <= 860
-	const tinyLayout = height <= 760
-	const blobSize = Math.min(width - 184, tinyLayout ? 104 : compactLayout ? 116 : 126)
-	const isComplete = selectedEmotions.length === MAX_SELECTIONS
+	const selectedCount = selectedEmotions.length
+	const isComplete = selectedCount === MAX_SELECTIONS
 
 	const handleSelect = (emotion: EmotionLabel) => {
-		Haptics.selectionAsync()
+		void Haptics.selectionAsync().catch(() => {})
 		setSelectedEmotions((current) => {
-			if (current.includes(emotion)) {
-				return current.filter((value) => value !== emotion)
-			}
-
-			if (current.length >= MAX_SELECTIONS) {
-				return current
-			}
-
+			if (current.includes(emotion)) return current.filter((label) => label !== emotion)
+			if (current.length >= MAX_SELECTIONS) return current
 			return [...current, emotion]
 		})
 	}
 
 	const handleContinue = () => {
 		if (!isComplete) return
-		Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium)
+		void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium).catch(() => {})
 		router.push('/manifestation')
 	}
 
 	return (
 		<View style={styles.root}>
-			<OnboardingBackground />
-
-			<View
-				style={[
-					styles.content,
-					compactLayout && styles.contentCompact,
-					tinyLayout && styles.contentTiny,
-					{
-						paddingTop: insets.top + 10,
-						paddingBottom: Math.max(insets.bottom + 18, 24)
-					}
-				]}
-			>
-				<View style={styles.header}>
-					<Pressable onPress={() => router.back()} style={styles.backButton}>
-						<Ionicons name='arrow-back' size={24} color='#222222' />
-					</Pressable>
-				</View>
-
-				<View
-					style={[
-						styles.heroSection,
-						compactLayout && styles.heroSectionCompact,
-						tinyLayout && styles.heroSectionTiny
-					]}
+			<Image
+				source={require('../assets/images/journey-landscape.jpg')}
+				style={StyleSheet.absoluteFill}
+				contentFit="cover"
+				contentPosition={{ left: '50%', top: '39%' }}
+				accessible={false}
+				pointerEvents="none"
+			/>
+			<LinearGradient
+				colors={['rgba(231,239,239,0.58)', 'rgba(231,239,239,0.15)', 'rgba(10,25,32,0.46)', 'rgba(10,25,32,0.58)']}
+				locations={[0, 0.29, 0.56, 1]}
+				style={StyleSheet.absoluteFill}
+				pointerEvents="none"
+			/>
+			<SafeAreaView style={styles.safeArea}>
+				<ScrollView
+					contentContainerStyle={styles.scrollContent}
+					showsVerticalScrollIndicator={false}
+					alwaysBounceVertical={false}
+					overScrollMode="never"
 				>
-					<OnboardingCloud size={blobSize} mood='smile' />
-				</View>
+					<View style={styles.content}>
+						<HeaderNavButton icon="arrow-back" fallbackHref="/" />
+						<Text accessibilityRole="header" style={styles.title}>
+							How are you feeling right now?
+						</Text>
 
-				<View
-					style={[
-						styles.copySection,
-						compactLayout && styles.copySectionCompact,
-						tinyLayout && styles.copySectionTiny
-					]}
-				>
-					<Text style={[styles.title, compactLayout && styles.titleCompact, tinyLayout && styles.titleTiny]}>
-						How are you{'\n'}feeling right now?
-					</Text>
-					<Text
-						style={[
-							styles.subtitle,
-							compactLayout && styles.subtitleCompact,
-							tinyLayout && styles.subtitleTiny
-						]}
-					>
-						Choose 3 emotions that fit best
-					</Text>
-					<Text style={[styles.helperText, tinyLayout && styles.helperTextTiny]}>
-						{selectedEmotions.length}/{MAX_SELECTIONS} selected
-					</Text>
-				</View>
-
-				<View style={[styles.grid, compactLayout && styles.gridCompact, tinyLayout && styles.gridTiny]}>
-					{EMOTIONS.map((emotion) => {
-						const isSelected = selectedEmotions.includes(emotion.label)
-
-						return (
-							<Pressable
-								key={emotion.label}
-								onPress={() => handleSelect(emotion.label)}
-								style={({ pressed }) => [
-									styles.card,
-									compactLayout && styles.cardCompact,
-									tinyLayout && styles.cardTiny,
-									isSelected && styles.cardSelected,
-									pressed && styles.cardPressed
-								]}
-							>
-								<View style={[styles.iconWrap, isSelected && styles.iconWrapSelected]}>
-									<Ionicons name={emotion.icon} size={tinyLayout ? 18 : 20} color='#3f514a' />
-								</View>
-
-								<Text style={[styles.cardTitle, tinyLayout && styles.cardTitleTiny]}>{emotion.label}</Text>
-								<Text
-									style={[
-										styles.cardDescription,
-										compactLayout && styles.cardDescriptionCompact,
-										tinyLayout && styles.cardDescriptionTiny
-									]}
-								>
-									{emotion.description}
+						<View style={styles.choices}>
+							<View style={styles.selectionHeader}>
+								<Text style={styles.instruction}>Choose 3 emotions that fit best</Text>
+								<Text accessibilityLiveRegion="polite" style={styles.selectionCount}>
+									{selectedCount}/{MAX_SELECTIONS} selected
 								</Text>
-							</Pressable>
-						)
-					})}
-				</View>
+							</View>
+							<View
+								style={styles.progress}
+								accessibilityElementsHidden
+								importantForAccessibility="no-hide-descendants"
+							>
+								{Array.from({ length: MAX_SELECTIONS }, (_, index) => (
+									<View
+										key={index}
+										style={[styles.progressSegment, index < selectedCount && styles.progressSegmentFilled]}
+									/>
+								))}
+							</View>
 
-				<View style={[styles.bottomActionWrap, compactLayout && styles.bottomActionWrapCompact]}>
-					<Pressable
-						style={[styles.continueButton, !isComplete && styles.continueButtonDisabled]}
-						onPress={handleContinue}
-						disabled={!isComplete}
-					>
-						<Text style={styles.continueButtonText}>Continue</Text>
-					</Pressable>
-				</View>
-			</View>
+							<View style={styles.grid}>
+								{EMOTION_ROWS.map((row) => (
+									<View key={row[0].label} style={styles.row}>
+										{row.map(({ label, icon, tint, ink }) => {
+											const selected = selectedEmotions.includes(label)
+											const disabled = isComplete && !selected
+
+											return (
+												<Pressable
+													key={label}
+													accessibilityLabel={label}
+													accessibilityRole="checkbox"
+													accessibilityState={{ checked: selected, disabled }}
+													aria-checked={selected}
+													disabled={disabled}
+													onPress={() => handleSelect(label)}
+													style={({ pressed }) => [
+														styles.emotion,
+														selected && styles.emotionSelected,
+														disabled && styles.emotionDisabled,
+														pressed && styles.pressed
+													]}
+												>
+													<View style={[styles.emotionIcon, { backgroundColor: tint }]}>
+														<Ionicons name={icon} size={19} color={ink} />
+													</View>
+													<Text style={styles.emotionLabel}>{label}</Text>
+													{selected && <Ionicons name="checkmark" size={17} color="#bcf4dc" />}
+												</Pressable>
+											)
+										})}
+									</View>
+								))}
+							</View>
+
+							<Pressable
+								accessibilityRole="button"
+								accessibilityState={{ disabled: !isComplete }}
+								style={({ pressed }) => [
+									styles.continueButton,
+									!isComplete && styles.continueDisabled,
+									pressed && styles.pressed
+								]}
+								onPress={handleContinue}
+								disabled={!isComplete}
+							>
+								<Text style={styles.continueText}>Continue</Text>
+								<Ionicons name="arrow-forward" size={19} color="#ffffff" />
+							</Pressable>
+						</View>
+					</View>
+				</ScrollView>
+			</SafeAreaView>
 		</View>
 	)
 }
 
-const styles = createCompactStyles({
+const styles = StyleSheet.create({
 	root: {
 		flex: 1,
-		backgroundColor: '#eefaf5'
+		backgroundColor: '#182d36'
+	},
+	safeArea: {
+		flex: 1
+	},
+	scrollContent: {
+		flexGrow: 1,
+		alignItems: 'center',
+		paddingHorizontal: 20,
+		paddingTop: 10,
+		paddingBottom: 24
 	},
 	content: {
-		flex: 1,
-		paddingHorizontal: 22
-	},
-	contentCompact: {
-		paddingHorizontal: 18
-	},
-	contentTiny: {
-		paddingHorizontal: 16
-	},
-	header: {
-		alignItems: 'flex-start'
-	},
-	backButton: {
-		width: 52,
-		height: 52,
-		borderRadius: 26,
-		alignItems: 'center',
-		justifyContent: 'center',
-		backgroundColor: 'rgba(255,255,255,0.52)',
-		shadowColor: 'rgba(119, 187, 165, 0.22)',
-		shadowOpacity: 1,
-		shadowRadius: 24,
-		shadowOffset: { width: 0, height: 10 },
-		elevation: 4
-	},
-	heroSection: {
-		alignItems: 'center',
-		justifyContent: 'center',
-		marginTop: 6
-	},
-	heroSectionCompact: {
-		marginTop: 4
-	},
-	heroSectionTiny: {
-		marginTop: 2
-	},
-	copySection: {
-		alignItems: 'center',
-		marginTop: 8
-	},
-	copySectionCompact: {
-		marginTop: 6
-	},
-	copySectionTiny: {
-		marginTop: 4
+		flexGrow: 1,
+		width: '100%',
+		maxWidth: 480
 	},
 	title: {
-		color: '#111111',
-		textAlign: 'center',
-		fontSize: 30,
-		lineHeight: 34,
-		letterSpacing: -0.8,
-		fontFamily: Platform.select({ ios: 'Georgia', android: 'serif' }),
-		fontWeight: '700'
+		maxWidth: 390,
+		marginTop: 24,
+		color: '#16282d',
+		fontFamily: Platform.select({ android: 'serif', default: 'Georgia' }),
+		fontSize: 42,
+		lineHeight: 46,
+		letterSpacing: -0.9
 	},
-	titleCompact: {
-		fontSize: 27,
-		lineHeight: 31
+	choices: {
+		marginTop: 'auto',
+		paddingTop: 40
 	},
-	titleTiny: {
-		fontSize: 24,
-		lineHeight: 27
-	},
-	subtitle: {
-		marginTop: 8,
-		color: '#444444',
-		fontSize: 14,
-		lineHeight: 19,
-		textAlign: 'center'
-	},
-	subtitleCompact: {
-		fontSize: 13,
-		lineHeight: 18
-	},
-	subtitleTiny: {
-		marginTop: 6,
-		fontSize: 12,
-		lineHeight: 17
-	},
-	helperText: {
-		marginTop: 6,
-		fontSize: 12,
-		fontWeight: '700',
-		color: '#4d7b6c'
-	},
-	helperTextTiny: {
-		fontSize: 11
-	},
-	grid: {
-		marginTop: 12,
+	selectionHeader: {
 		flexDirection: 'row',
 		flexWrap: 'wrap',
-		columnGap: 10,
-		rowGap: 10
-	},
-	gridCompact: {
-		marginTop: 10,
-		columnGap: 8,
-		rowGap: 8
-	},
-	gridTiny: {
-		marginTop: 8
-	},
-	card: {
-		width: '48.2%',
-		minHeight: 126,
-		borderRadius: 22,
-		paddingHorizontal: 13,
-		paddingTop: 12,
-		paddingBottom: 11,
-		backgroundColor: 'rgba(255,255,255,0.9)',
-		borderWidth: 1,
-		borderColor: 'rgba(106, 207, 168, 0.20)',
-		shadowColor: 'rgba(119, 187, 165, 0.10)',
-		shadowOpacity: 1,
-		shadowRadius: 14,
-		shadowOffset: { width: 0, height: 6 },
-		elevation: 2
-	},
-	cardCompact: {
-		minHeight: 118,
-		paddingHorizontal: 12,
-		paddingTop: 11,
-		paddingBottom: 10
-	},
-	cardTiny: {
-		minHeight: 110,
-		borderRadius: 20,
-		paddingHorizontal: 11,
-		paddingTop: 10,
-		paddingBottom: 9
-	},
-	cardPressed: {
-		backgroundColor: 'rgba(239, 250, 245, 0.96)'
-	},
-	cardSelected: {
-		backgroundColor: 'rgba(225, 247, 236, 0.98)',
-		borderColor: 'rgba(73, 197, 143, 0.42)'
-	},
-	iconWrap: {
-		width: 40,
-		height: 40,
-		borderRadius: 20,
-		alignItems: 'center',
-		justifyContent: 'center',
-		backgroundColor: 'rgba(187, 239, 215, 0.7)',
+		alignItems: 'baseline',
+		justifyContent: 'space-between',
+		gap: 8,
 		marginBottom: 10
 	},
-	iconWrapSelected: {
-		backgroundColor: 'rgba(146, 231, 194, 0.76)'
+	instruction: {
+		color: '#ffffff',
+		fontSize: 15,
+		fontWeight: '700'
 	},
-	cardTitle: {
-		fontSize: 14,
-		lineHeight: 18,
-		fontWeight: '800',
-		color: '#111111'
-	},
-	cardTitleTiny: {
+	selectionCount: {
+		color: '#d0e9e3',
 		fontSize: 13,
-		lineHeight: 16
+		fontWeight: '600'
 	},
-	cardDescription: {
-		marginTop: 5,
-		fontSize: 12,
-		lineHeight: 16,
-		color: '#4f5f58'
+	progress: {
+		flexDirection: 'row',
+		gap: 5,
+		marginBottom: 15
 	},
-	cardDescriptionCompact: {
-		fontSize: 11,
-		lineHeight: 15
+	progressSegment: {
+		flex: 1,
+		height: 3,
+		borderRadius: 999,
+		backgroundColor: 'rgba(238,250,245,0.35)'
 	},
-	cardDescriptionTiny: {
-		marginTop: 4,
-		fontSize: 10,
-		lineHeight: 14
+	progressSegmentFilled: {
+		backgroundColor: '#bcf4dc'
 	},
-	bottomActionWrap: {
-		marginTop: 'auto',
-		paddingTop: 12
+	grid: {
+		gap: 9
 	},
-	bottomActionWrapCompact: {
-		paddingTop: 10
+	row: {
+		flexDirection: 'row',
+		gap: 9
+	},
+	emotion: {
+		flex: 1,
+		minHeight: 55,
+		flexDirection: 'row',
+		alignItems: 'center',
+		gap: 8,
+		paddingHorizontal: 10,
+		paddingVertical: 8,
+		borderWidth: 1,
+		borderRadius: 14,
+		borderColor: 'rgba(222,240,241,0.34)',
+		backgroundColor: 'rgba(12,31,38,0.65)'
+	},
+	emotionSelected: {
+		borderColor: '#a5eacb',
+		backgroundColor: 'rgba(31,77,68,0.85)'
+	},
+	emotionDisabled: {
+		opacity: 0.72
+	},
+	pressed: {
+		opacity: 0.82
+	},
+	emotionIcon: {
+		width: 32,
+		height: 32,
+		alignItems: 'center',
+		justifyContent: 'center',
+		borderRadius: 11
+	},
+	emotionLabel: {
+		flex: 1,
+		minWidth: 0,
+		color: '#ffffff',
+		fontSize: 14,
+		fontWeight: '700'
 	},
 	continueButton: {
-		backgroundColor: '#050505',
-		borderRadius: 999,
-		paddingVertical: 16,
+		flexDirection: 'row',
 		alignItems: 'center',
-		justifyContent: 'center'
+		justifyContent: 'center',
+		gap: 9,
+		minHeight: 54,
+		marginTop: 16,
+		paddingVertical: 12,
+		paddingHorizontal: 16,
+		borderWidth: 1,
+		borderColor: 'rgba(255,255,255,0.2)',
+		borderRadius: 999,
+		backgroundColor: '#0f0f0f'
 	},
-	continueButtonDisabled: {
-		opacity: 0.42
+	continueDisabled: {
+		opacity: 0.55
 	},
-	continueButtonText: {
-		color: '#FFFFFF',
-		fontSize: 17,
-		fontWeight: '800',
-		letterSpacing: -0.3
+	continueText: {
+		color: '#ffffff',
+		fontSize: 16,
+		fontWeight: '800'
 	}
 })

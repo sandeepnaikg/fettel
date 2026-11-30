@@ -1,5 +1,6 @@
 import { Platform } from 'react-native';
 import * as SecureStore from 'expo-secure-store';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 
 export const STORAGE_KEY_TASKS = 'app_tasks';
 export const STORAGE_KEY_PERSONA = 'app_persona';
@@ -19,6 +20,7 @@ export const STORAGE_KEY_EXAMS = 'app_exams';
 export const STORAGE_KEY_DECKS = 'app_decks';
 export const STORAGE_KEY_PARTNERS = 'app_partners';
 export const STORAGE_KEY_WELLBEING = 'app_wellbeing';
+export const STORAGE_KEY_TARA_SESSION = 'app_tara_session';
 
 export const ALL_STORAGE_KEYS = [
   STORAGE_KEY_TASKS,
@@ -39,6 +41,7 @@ export const ALL_STORAGE_KEYS = [
   STORAGE_KEY_DECKS,
   STORAGE_KEY_PARTNERS,
   STORAGE_KEY_WELLBEING,
+  STORAGE_KEY_TARA_SESSION,
 ] as const;
 
 const memoryStore = new Map<string, string>();
@@ -77,6 +80,12 @@ export async function getItemAsync(key: string): Promise<string | null> {
     return memoryStore.get(key) ?? null;
   }
 
+  if (key === STORAGE_KEY_MARKET_STATE) {
+    const saved = await AsyncStorage.getItem(key).catch(() => null);
+    if (saved !== null) return saved;
+    // Fall through to read collections saved by earlier builds.
+  }
+
   try {
     const available = await isSecureStoreAvailable();
     if (available) {
@@ -101,6 +110,16 @@ export async function setItemAsync(key: string, value: string): Promise<void> {
     }
     memoryStore.set(key, value);
     return;
+  }
+
+  if (key === STORAGE_KEY_MARKET_STATE) {
+    try {
+      await AsyncStorage.setItem(key, value);
+      return;
+    } catch {
+      memoryStore.set(key, value);
+      return;
+    }
   }
 
   try {
@@ -128,6 +147,8 @@ export async function deleteItemAsync(key: string): Promise<void> {
     memoryStore.delete(key);
     return;
   }
+
+  if (key === STORAGE_KEY_MARKET_STATE) await AsyncStorage.removeItem(key).catch(() => {});
 
   try {
     const available = await isSecureStoreAvailable();

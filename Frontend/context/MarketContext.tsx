@@ -8,6 +8,8 @@ import React, {
   type ReactNode,
 } from 'react';
 import type { LearningTrackId } from '@/constants/learning';
+import { cardsFromNotes, type StudyCardDraft } from '@/lib/study-card-drafts';
+import { scheduleReview, type ReviewGrade } from '@/lib/spaced-review';
 import {
   DEFAULT_ALARM_AUDIO,
   DEFAULT_TIMER_AUDIO,
@@ -26,7 +28,7 @@ import {
 } from '@/lib/notifications';
 import { useAppContext } from './AppContext';
 
-export type SourceType = 'youtube' | 'pdf' | 'transcript' | 'topic';
+export type SourceType = 'youtube' | 'pdf' | 'transcript' | 'topic' | 'schedule';
 
 export interface StudyNote {
   id: string;
@@ -42,6 +44,8 @@ export interface Flashcard {
   id: string;
   front: string;
   back: string;
+  subject?: string;
+  kind?: StudyCardDraft['kind'];
   trackId?: LearningTrackId;
   sourceTitle?: string;
   dueAt: number;
@@ -136,7 +140,8 @@ interface MarketContextData {
   updateStudyNote: (id: string, title: string, content: string) => void;
   deleteStudyNote: (id: string) => void;
   createFlashcardsFromText: (text: string, trackId?: LearningTrackId, sourceTitle?: string) => Flashcard[];
-  reviewFlashcard: (id: string, isCorrect: boolean) => void;
+  saveStudyCards: (title: string, content: string, drafts: StudyCardDraft[], sourceType?: SourceType) => Flashcard[];
+  reviewFlashcard: (id: string, grade: ReviewGrade | boolean) => void;
   addExamPlan: (examName: string, examDate: string, totalTopics: number, trackId?: LearningTrackId) => void;
   updateExamProgress: (id: string, completedTopics: number) => void;
   deleteExamPlan: (id: string) => void;
@@ -245,28 +250,11 @@ function parseWeakTopics(rawTopics: string[]): string[] {
     .slice(0, 10);
 }
 
-function toSentences(text: string): string[] {
-  return text
-    .split(/[.\n]/)
-    .map((line) => line.trim())
-    .filter((line) => line.length > 18);
-}
-
-function buildFlashcards(text: string, trackId?: LearningTrackId, sourceTitle?: string): Flashcard[] {
-  const sentences = toSentences(text).slice(0, 8);
+function buildFlashcards(drafts: StudyCardDraft[], trackId?: LearningTrackId, sourceTitle?: string): Flashcard[] {
   const now = Date.now();
-
-  if (sentences.length === 0) {
-    return [];
-  }
-
-  return sentences.map((sentence, index) => {
-    const compact = sentence.replace(/\s+/g, ' ').trim();
-    const short = compact.length > 90 ? `${compact.slice(0, 87).trim()}...` : compact;
-    return {
+  return drafts.filter((draft) => draft.front.trim() && draft.back.trim()).slice(0, 12).map((draft, index) => ({
+      ...draft,
       id: createId(`card_${index}`),
-      front: `Explain: ${short}`,
-      back: compact,
       trackId,
       sourceTitle,
       dueAt: now,
@@ -274,9 +262,7 @@ function buildFlashcards(text: string, trackId?: LearningTrackId, sourceTitle?: 
       ease: 2.0,
       reviews: 0,
       correctReviews: 0,
-      lastReviewedAt: undefined,
-    };
-  });
+  }));
 }
 
 function normalizeMarketState(value: unknown): MarketState {
@@ -409,10 +395,12 @@ export function MarketProvider({ children }: { children: ReactNode }) {
 
   const [state, setState] = useState<MarketState>(DEFAULT_MARKET_STATE);
   const [loaded, setLoaded] = useState(false);
+  const [reviewTime, setReviewTime] = useState(Date.now);
 
   useEffect(() => {
     (async () => {
       const saved = await loadState();
+      setReviewTime(Date.now());
       setState(saved);
       setLoaded(true);
     })();
@@ -478,9 +466,15 @@ export function MarketProvider({ children }: { children: ReactNode }) {
   }, [loaded, state.missionAlarms]);
 
   const dueFlashcards = useMemo(
-    () => state.flashcards.filter((card) => card.dueAt <= Date.now()),
-    [state.flashcards]
+    () => state.flashcards.filter((card) => card.dueAt <= reviewTime),
+    [state.flashcards, reviewTime]
   );
+
+  useEffect(() => {
+    if (!state.flashcards.length) return;
+    const timer = setInterval(() => setReviewTime(Date.now()), 30_000);
+    return () => clearInterval(timer);
+  }, [state.flashcards.length]);
 
   const addStudyNote = useCallback((title: string, content: string, trackId?: LearningTrackId, sourceType?: SourceType) => {
     const cleanTitle = title.trim();
@@ -530,9 +524,10 @@ export function MarketProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const createFlashcardsFromText = useCallback((text: string, trackId?: LearningTrackId, sourceTitle?: string) => {
-    const cards = buildFlashcards(text, trackId, sourceTitle);
+    const cards = buildFlashcards(cardsFromNotes(text), trackId, sourceTitle);
     if (cards.length === 0) return [];
 
+    setReviewTime(Date.now());
     setState((prev) => ({
       ...prev,
       flashcards: [...cards, ...prev.flashcards].slice(0, 500),
@@ -541,27 +536,41 @@ export function MarketProvider({ children }: { children: ReactNode }) {
     return cards;
   }, []);
 
-  const reviewFlashcard = useCallback((id: string, isCorrect: boolean) => {
+  const saveStudyCards = useCallback((title: string, content: string, drafts: StudyCardDraft[], sourceType?: SourceType) => {
+    const now = Date.now();
+    const note: StudyNote = {
+      id: createId('note'),
+      title: title.trim(),
+      content: content.trim(),
+      sourceType,
+      createdAt: now,
+      updatedAt: now,
+    };
+    const cards = buildFlashcards(drafts, undefined, note.id);
+    if (!note.title || !note.content || !cards.length) return [];
+
+    setReviewTime(Date.now());
+    setState((prev) => ({
+      ...prev,
+      studyNotes: [note, ...prev.studyNotes].slice(0, 300),
+      flashcards: [...cards, ...prev.flashcards].slice(0, 500),
+    }));
+    return cards;
+  }, []);
+
+  const reviewFlashcard = useCallback((id: string, rating: ReviewGrade | boolean) => {
+    const grade = rating === true ? 'good' : rating === false ? 'again' : rating;
+    const now = Date.now();
     setState((prev) => ({
       ...prev,
       flashcards: prev.flashcards.map((card) => {
         if (card.id !== id) return card;
 
-        const now = Date.now();
-        const nextInterval = isCorrect
-          ? clamp(Math.round(card.intervalDays * card.ease), 1, 45)
-          : 1;
-        const nextEase = isCorrect
-          ? clamp(card.ease + 0.1, 1.3, 2.8)
-          : clamp(card.ease - 0.2, 1.3, 2.8);
-
         return {
           ...card,
-          intervalDays: nextInterval,
-          ease: nextEase,
-          dueAt: now + nextInterval * 86400000,
+          ...scheduleReview(card, grade, now),
           reviews: card.reviews + 1,
-          correctReviews: card.correctReviews + (isCorrect ? 1 : 0),
+          correctReviews: card.correctReviews + (grade === 'again' ? 0 : 1),
           lastReviewedAt: now,
         };
       }),
@@ -878,6 +887,7 @@ export function MarketProvider({ children }: { children: ReactNode }) {
     updateStudyNote,
     deleteStudyNote,
     createFlashcardsFromText,
+    saveStudyCards,
     reviewFlashcard,
     addExamPlan,
     updateExamProgress,
@@ -906,6 +916,7 @@ export function MarketProvider({ children }: { children: ReactNode }) {
     updateStudyNote,
     deleteStudyNote,
     createFlashcardsFromText,
+    saveStudyCards,
     reviewFlashcard,
     addExamPlan,
     updateExamProgress,

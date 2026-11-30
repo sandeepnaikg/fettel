@@ -1,16 +1,14 @@
 import React, { useMemo, useState } from 'react'
 import { createCompactStyles } from '@/constants/compact'
-import { View, Text, StyleSheet, ScrollView, Pressable, Share, Alert, Platform } from 'react-native'
+import { View, Text, StyleSheet, ScrollView, Pressable, Share, Alert, type TextStyle, type ViewStyle } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
 import { Ionicons } from '@expo/vector-icons'
 import { LinearGradient } from 'expo-linear-gradient'
 
-import { brand, shadows } from '@/constants/brand'
-import { OnboardingBackground } from '@/components/onboarding-background'
-import { HeaderNavButton } from '@/components/header-nav-button'
+import { workspaceColors as colors, workspaceContent, workspaceGradients, workspaceHeading, workspaceShadows as shadows } from '@/constants/workspace-theme'
+import { WorkspaceBackdrop } from '@/components/workspace-appearance'
+import { WorkspaceHeaderActions } from '@/components/workspace-header-actions'
 import { SectionAccordion } from '@/components/section-accordion'
-import { QuickAddFab } from '@/components/quick-add-fab'
-import { useFabScroll } from '@/hooks/use-fab-scroll'
 import { useAppContext } from '../../context/AppContext'
 import { useMarketContext } from '../../context/MarketContext'
 
@@ -41,7 +39,6 @@ export default function MirrorScreen() {
 		dueFlashcards,
 		missionAlarms
 	} = useMarketContext()
-	const { isFabVisible, onScroll } = useFabScroll(30)
 	const [statsView, setStatsView] = useState<'overview' | 'insights' | 'wellness'>('overview')
 
 	const completedTasks = useMemo(() => tasks.filter((task) => task.isCompleted), [tasks])
@@ -225,22 +222,21 @@ export default function MirrorScreen() {
 
 	return (
 		<SafeAreaView style={styles.container}>
-			<OnboardingBackground />
+			<WorkspaceBackdrop />
 			<ScrollView
 				contentContainerStyle={styles.scrollContent}
 				showsVerticalScrollIndicator={false}
-				onScroll={onScroll}
 				scrollEventThrottle={16}
 			>
 				<View style={styles.header}>
 					<View style={styles.headerRow}>
 						<View style={styles.headerCopy}>
-							<Text style={styles.headerTitle}>AI Analytics</Text>
+							<Text accessibilityRole="header" style={styles.headerTitle}>Stats</Text>
 							<Text style={styles.headerSubtitle}>
-								Signal over noise: your focus performance, distraction pressure, and next best moves.
+								See how your focus and screen time change.
 							</Text>
 						</View>
-						<HeaderNavButton icon="close" fallbackHref="/(tabs)" />
+						<WorkspaceHeaderActions />
 					</View>
 				</View>
 
@@ -284,21 +280,17 @@ export default function MirrorScreen() {
 					<>
 						<View style={styles.scoreCard}>
 							<LinearGradient
-								colors={['rgba(255,255,255,0.78)', 'rgba(255,255,255,0.36)']}
-								style={StyleSheet.absoluteFillObject}
+								colors={workspaceGradients.accent}
+								style={StyleSheet.absoluteFill}
 							/>
 							<View style={styles.scoreTop}>
 								<View>
 									<Text style={styles.scoreLabel}>Focus Score</Text>
-									<Text style={styles.scoreValue}>{focusScore}</Text>
-								</View>
-								<View style={styles.scoreBadge}>
-									<Ionicons name="sparkles-outline" size={18} color={brand.colors.primary} />
-									<Text style={styles.scoreBadgeText}>AI</Text>
+									{totalSessions > 0 && <Text style={styles.scoreValue}>{focusScore}</Text>}
 								</View>
 							</View>
 							<Text style={styles.scoreSub}>
-								{completionRate}% completion • {daysConsecutive} day streak • {activeFocusDays}/7 active focus days
+								{totalSessions > 0 ? 'Based on task completion, revision days, streak and app use.' : 'Finish one revision session to see your stats.'}
 							</Text>
 						</View>
 
@@ -317,7 +309,7 @@ export default function MirrorScreen() {
 
 						<SectionAccordion
 							title="7-Day Focus Trend"
-							subtitle="Collapse the chart when you only need the high-level score and metrics."
+							subtitle="Minutes focused each day."
 							containerStyle={styles.accordionWrap}
 							headerStyle={styles.accordionHeader}
 							contentStyle={styles.accordionContent}
@@ -327,7 +319,7 @@ export default function MirrorScreen() {
 							<View style={styles.card}>
 								<View style={styles.weeklyChart}>
 									{weeklyData.map((day) => {
-										const height = Math.max(10, Math.round((day.minutes / maxDailyMinutes) * 90))
+										const height = Math.round((day.minutes / maxDailyMinutes) * 90)
 										return (
 											<View key={day.key} style={styles.barWrap}>
 												<View style={styles.barTrack}>
@@ -343,7 +335,7 @@ export default function MirrorScreen() {
 
 						<SectionAccordion
 							title="Distraction Radar"
-							subtitle="Open this when you want the app pressure and shield coverage details."
+							subtitle="App usage and shield coverage."
 							containerStyle={styles.accordionWrap}
 							headerStyle={styles.accordionHeader}
 							contentStyle={styles.accordionContent}
@@ -450,7 +442,7 @@ export default function MirrorScreen() {
 										width: 50,
 										height: 50,
 										borderRadius: 25,
-										backgroundColor: 'rgba(255,255,255,0.8)',
+										backgroundColor: colors.surface,
 										alignItems: 'center',
 										justifyContent: 'center'
 									}}
@@ -458,11 +450,11 @@ export default function MirrorScreen() {
 									<Text style={{ fontSize: 26 }}>{topMood}</Text>
 								</View>
 								<View style={{ flex: 1 }}>
-									<Text style={{ color: brand.colors.ink, fontSize: 14, fontWeight: '700', marginBottom: 2 }}>
+									<Text style={{ color: colors.ink, fontSize: 14, fontWeight: '700', marginBottom: 2 }}>
 										{topMood === '🤩' || topMood === '🙂' ? 'Peak State' : 'Balanced Flow'}
 									</Text>
-									<Text style={{ color: brand.colors.inkSoft, fontSize: 13, lineHeight: 18 }}>
-										You are 68% happier and consistently log {topMood} moods on days you deploy the Deep Shield.
+									<Text style={{ color: colors.inkSoft, fontSize: 13, lineHeight: 18 }}>
+									Your most common mood rating is {topMood}.
 									</Text>
 								</View>
 							</View>
@@ -501,11 +493,11 @@ export default function MirrorScreen() {
 							</Text>
 							<View style={styles.reportActions}>
 								<Pressable style={styles.reportButton} onPress={handleShareReport}>
-									<Ionicons name="share-social-outline" size={16} color={brand.colors.ink} />
+									<Ionicons name="share-social-outline" size={16} color={colors.ink} />
 									<Text style={styles.reportButtonText}>Share Weekly Report</Text>
 								</Pressable>
 								<Pressable style={styles.reportButton} onPress={handleUseRecovery}>
-									<Ionicons name="shield-checkmark-outline" size={16} color={brand.colors.ink} />
+									<Ionicons name="shield-checkmark-outline" size={16} color={colors.ink} />
 									<Text style={styles.reportButtonText}>Use Recovery ({streakFreezeCredits})</Text>
 								</Pressable>
 							</View>
@@ -513,10 +505,7 @@ export default function MirrorScreen() {
 					</SectionAccordion>
 				)}
 			</ScrollView>
-			<QuickAddFab
-				bottomOffset={Platform.OS === 'android' ? 84 : 94}
-				visible={isFabVisible}
-			/>
+
 		</SafeAreaView>
 	)
 }
@@ -524,12 +513,10 @@ export default function MirrorScreen() {
 const styles = createCompactStyles({
 	container: {
 		flex: 1,
-		backgroundColor: brand.colors.canvas
+		backgroundColor: colors.canvas
 	},
 	scrollContent: {
-		paddingHorizontal: 20,
-		paddingTop: 12,
-		paddingBottom: 112,
+		...workspaceContent,
 		gap: 12
 	},
 	header: {
@@ -544,14 +531,9 @@ const styles = createCompactStyles({
 	headerCopy: {
 		flex: 1
 	},
-	headerTitle: {
-		color: brand.colors.ink,
-		fontSize: 22,
-		fontWeight: '900',
-		marginBottom: 4
-	},
+	headerTitle: { ...workspaceHeading, marginBottom: 4 },
 	headerSubtitle: {
-		color: brand.colors.inkSoft,
+		color: colors.inkSoft,
 		fontSize: 15,
 		lineHeight: 22
 	},
@@ -560,9 +542,9 @@ const styles = createCompactStyles({
 		gap: 6,
 		padding: 5,
 		borderRadius: 18,
-		backgroundColor: 'rgba(255,255,255,0.56)',
+		backgroundColor: colors.surface,
 		borderWidth: 1,
-		borderColor: 'rgba(255,255,255,0.88)'
+		borderColor: colors.border
 	},
 	viewChip: {
 		flex: 1,
@@ -577,23 +559,23 @@ const styles = createCompactStyles({
 		paddingHorizontal: 6
 	},
 	viewChipActive: {
-		backgroundColor: 'rgba(255,255,255,0.96)',
-		borderColor: 'rgba(255,255,255,0.98)',
+		backgroundColor: colors.surfaceRaised,
+		borderColor: colors.border,
 		...shadows.soft
 	},
 	viewChipText: {
-		color: brand.colors.inkSoft,
+		color: colors.inkSoft,
 		fontSize: 12,
 		fontWeight: '800'
 	},
 	viewChipTextActive: {
-		color: brand.colors.ink
+		color: colors.ink
 	},
 	scoreCard: {
 		position: 'relative',
 		borderRadius: 24,
 		borderWidth: 1,
-		borderColor: 'rgba(255,255,255,0.84)',
+		borderColor: colors.border,
 		overflow: 'hidden',
 		padding: 18,
 		...shadows.soft
@@ -605,34 +587,20 @@ const styles = createCompactStyles({
 		marginBottom: 6
 	},
 	scoreLabel: {
-		color: brand.colors.inkSoft,
+		color: colors.inkSoft,
 		fontSize: 12,
 		fontWeight: '800',
 		textTransform: 'uppercase',
 		letterSpacing: 1
 	},
 	scoreValue: {
-		color: brand.colors.ink,
+		color: colors.ink,
 		fontSize: 36,
 		fontWeight: '900',
 		lineHeight: 42
 	},
-	scoreBadge: {
-		flexDirection: 'row',
-		alignItems: 'center',
-		gap: 4,
-		paddingHorizontal: 10,
-		paddingVertical: 6,
-		borderRadius: 999,
-		backgroundColor: 'rgba(255,255,255,0.82)'
-	},
-	scoreBadgeText: {
-		color: brand.colors.primary,
-		fontSize: 12,
-		fontWeight: '800'
-	},
 	scoreSub: {
-		color: brand.colors.inkSoft,
+		color: colors.inkSoft,
 		fontSize: 13
 	},
 	metricsRow: {
@@ -642,26 +610,26 @@ const styles = createCompactStyles({
 	metricCard: {
 		flex: 1,
 		borderRadius: 18,
-		backgroundColor: 'rgba(255,255,255,0.72)',
+		backgroundColor: colors.surface,
 		borderWidth: 1,
-		borderColor: 'rgba(255,255,255,0.9)',
+		borderColor: colors.border,
 		padding: 14,
 		...shadows.soft
 	},
 	metricTitle: {
-		color: brand.colors.inkSoft,
+		color: colors.inkSoft,
 		fontSize: 12,
 		fontWeight: '700',
 		marginBottom: 8
 	},
 	metricValue: {
-		color: brand.colors.ink,
+		color: colors.ink,
 		fontSize: 20,
 		fontWeight: '900',
 		marginBottom: 3
 	},
 	metricFoot: {
-		color: brand.colors.primary,
+		color: colors.primary,
 		fontSize: 12,
 		fontWeight: '700'
 	},
@@ -684,14 +652,14 @@ const styles = createCompactStyles({
 	},
 	card: {
 		borderRadius: 20,
-		backgroundColor: 'rgba(255,255,255,0.72)',
+		backgroundColor: colors.surface,
 		borderWidth: 1,
-		borderColor: 'rgba(255,255,255,0.9)',
+		borderColor: colors.border,
 		padding: 14,
 		...shadows.soft
 	},
 	cardTitle: {
-		color: brand.colors.ink,
+		color: colors.ink,
 		fontSize: 17,
 		fontWeight: '800',
 		marginBottom: 10
@@ -711,18 +679,18 @@ const styles = createCompactStyles({
 		width: 18,
 		height: 96,
 		borderRadius: 999,
-		backgroundColor: 'rgba(34,44,66,0.1)',
+		backgroundColor: colors.surfaceSoft,
 		justifyContent: 'flex-end',
 		overflow: 'hidden',
 		marginBottom: 6
 	},
 	barFill: {
 		width: '100%',
-		backgroundColor: brand.colors.primary,
+		backgroundColor: colors.primary,
 		borderRadius: 999
 	},
 	barLabel: {
-		color: brand.colors.inkSoft,
+		color: colors.inkSoft,
 		fontSize: 11,
 		fontWeight: '700'
 	},
@@ -732,19 +700,19 @@ const styles = createCompactStyles({
 		gap: 18
 	},
 	radarLabel: {
-		color: brand.colors.inkSoft,
+		color: colors.inkSoft,
 		fontSize: 12,
 		fontWeight: '700',
 		marginBottom: 4
 	},
 	radarValue: {
-		color: brand.colors.ink,
+		color: colors.ink,
 		fontSize: 18,
 		fontWeight: '800',
 		marginBottom: 4
 	},
 	radarFoot: {
-		color: brand.colors.inkSoft,
+		color: colors.inkSoft,
 		fontSize: 12,
 		lineHeight: 18
 	},
@@ -757,19 +725,19 @@ const styles = createCompactStyles({
 	recoveryStat: {
 		width: '47%',
 		borderRadius: 14,
-		backgroundColor: 'rgba(255,255,255,0.82)',
+		backgroundColor: colors.surface,
 		borderWidth: 1,
-		borderColor: 'rgba(255,255,255,0.92)',
+		borderColor: colors.border,
 		padding: 12
 	},
 	recoveryStatLabel: {
-		color: brand.colors.inkSoft,
+		color: colors.inkSoft,
 		fontSize: 12,
 		fontWeight: '700',
 		marginBottom: 6
 	},
 	recoveryStatValue: {
-		color: brand.colors.ink,
+		color: colors.ink,
 		fontSize: 18,
 		fontWeight: '900'
 	},
@@ -785,12 +753,12 @@ const styles = createCompactStyles({
 		width: 8,
 		height: 8,
 		borderRadius: 4,
-		backgroundColor: brand.colors.primary,
+		backgroundColor: colors.primary,
 		marginTop: 6
 	},
 	insightText: {
 		flex: 1,
-		color: brand.colors.inkSoft,
+		color: colors.inkSoft,
 		fontSize: 13,
 		lineHeight: 20
 	},
@@ -802,8 +770,8 @@ const styles = createCompactStyles({
 	moodChip: {
 		borderRadius: 999,
 		borderWidth: 1,
-		borderColor: brand.colors.border,
-		backgroundColor: 'white',
+		borderColor: colors.border,
+		backgroundColor: colors.surfaceRaised,
 		paddingHorizontal: 10,
 		paddingVertical: 6
 	},
@@ -819,8 +787,8 @@ const styles = createCompactStyles({
 	reportButton: {
 		borderRadius: 12,
 		borderWidth: 1,
-		borderColor: brand.colors.border,
-		backgroundColor: 'rgba(255,255,255,0.9)',
+		borderColor: colors.border,
+		backgroundColor: colors.surface,
 		paddingHorizontal: 10,
 		paddingVertical: 8,
 		flexDirection: 'row',
@@ -828,8 +796,8 @@ const styles = createCompactStyles({
 		gap: 6
 	},
 	reportButtonText: {
-		color: brand.colors.ink,
+		color: colors.ink,
 		fontSize: 12,
 		fontWeight: '700'
 	}
-})
+} satisfies Record<string, TextStyle | ViewStyle>)

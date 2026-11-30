@@ -3,8 +3,8 @@ import { View, Text, StyleSheet, ScrollView, Pressable } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
 import { router } from 'expo-router'
 import { Ionicons } from '@expo/vector-icons'
-import { brand, shadows } from '@/constants/brand'
-import { OnboardingBackground } from '@/components/onboarding-background'
+import { workspaceColors as colors, workspaceHeading, workspaceShadows as shadows } from '@/constants/workspace-theme'
+import { WorkspaceBackdrop } from '@/components/workspace-appearance'
 import { HeaderNavButton } from '@/components/header-nav-button'
 import { ENV } from '@/constants/env'
 
@@ -58,9 +58,9 @@ const RELEASES = [
 export default function WhatsNewScreen() {
 	return (
 		<SafeAreaView style={styles.container}>
-			<OnboardingBackground />
+			<WorkspaceBackdrop />
 			<View style={styles.header}>
-				<HeaderNavButton icon="arrow-back" fallbackHref="/(tabs)" />
+				<HeaderNavButton icon="arrow-back" fallbackHref="/dashboard" />
 				<Text style={styles.headerTitle}>What’s New in Sage Mode</Text>
 				<View style={{ width: 42 }} />
 			</View>
@@ -88,7 +88,7 @@ export default function WhatsNewScreen() {
 							{rel.items.map((item, idx) => (
 								<View key={idx} style={[styles.itemRow, idx < rel.items.length - 1 && styles.itemBorder]}>
 									<View style={styles.itemIconWrap}>
-										<Ionicons name={item.icon} size={20} color={brand.colors.primary} />
+										<Ionicons name={item.icon} size={20} color={colors.primary} />
 									</View>
 									<View style={styles.itemCopy}>
 										<Text style={styles.itemTitle}>{item.title}</Text>
@@ -111,7 +111,7 @@ export default function WhatsNewScreen() {
 const styles = StyleSheet.create({
 	container: {
 		flex: 1,
-		backgroundColor: brand.colors.canvas
+		backgroundColor: colors.canvas
 	},
 	header: {
 		flexDirection: 'row',
@@ -122,9 +122,9 @@ const styles = StyleSheet.create({
 		paddingBottom: 12
 	},
 	headerTitle: {
-		fontSize: 18,
-		fontWeight: '800',
-		color: brand.colors.ink
+		...workspaceHeading,
+		fontSize: 26,
+		lineHeight: 32
 	},
 	scrollContent: {
 		paddingHorizontal: 20,
@@ -132,10 +132,10 @@ const styles = StyleSheet.create({
 		paddingBottom: 40
 	},
 	versionHero: {
-		backgroundColor: brand.colors.surface,
+		backgroundColor: colors.surface,
 		borderRadius: 24,
 		borderWidth: 1,
-		borderColor: brand.colors.border,
+		borderColor: colors.border,
 		padding: 20,
 		marginBottom: 20,
 		...shadows.soft
@@ -143,20 +143,20 @@ const styles = StyleSheet.create({
 	heroVersion: {
 		fontSize: 13,
 		fontWeight: '900',
-		color: brand.colors.primary,
+		color: colors.primary,
 		marginBottom: 4,
 		letterSpacing: 0.5
 	},
 	heroTitle: {
 		fontSize: 20,
 		fontWeight: '900',
-		color: brand.colors.ink,
+		color: colors.ink,
 		marginBottom: 8
 	},
 	heroSub: {
 		fontSize: 13,
 		lineHeight: 19,
-		color: brand.colors.inkSoft
+		color: colors.inkSoft
 	},
 	releaseSection: {
 		marginBottom: 24
@@ -170,10 +170,10 @@ const styles = StyleSheet.create({
 	releaseVersion: {
 		fontSize: 16,
 		fontWeight: '800',
-		color: brand.colors.ink
+		color: colors.ink
 	},
 	releaseBadge: {
-		backgroundColor: brand.colors.surfaceSoft,
+		backgroundColor: colors.surfaceSoft,
 		paddingHorizontal: 8,
 		paddingVertical: 3,
 		borderRadius: 8
@@ -181,18 +181,18 @@ const styles = StyleSheet.create({
 	releaseBadgeText: {
 		fontSize: 11,
 		fontWeight: '800',
-		color: brand.colors.primary
+		color: colors.primary
 	},
 	releaseDate: {
 		fontSize: 12,
-		color: brand.colors.inkSoft,
+		color: colors.inkSoft,
 		marginLeft: 'auto'
 	},
 	releaseCard: {
-		backgroundColor: brand.colors.surface,
+		backgroundColor: colors.surface,
 		borderRadius: 20,
 		borderWidth: 1,
-		borderColor: brand.colors.border,
+		borderColor: colors.border,
 		paddingHorizontal: 16,
 		...shadows.soft
 	},
@@ -203,13 +203,13 @@ const styles = StyleSheet.create({
 	},
 	itemBorder: {
 		borderBottomWidth: 1,
-		borderBottomColor: brand.colors.border
+		borderBottomColor: colors.border
 	},
 	itemIconWrap: {
 		width: 36,
 		height: 36,
 		borderRadius: 18,
-		backgroundColor: brand.colors.surfaceSoft,
+		backgroundColor: colors.surfaceSoft,
 		alignItems: 'center',
 		justifyContent: 'center',
 		marginTop: 2
@@ -220,16 +220,16 @@ const styles = StyleSheet.create({
 	itemTitle: {
 		fontSize: 14,
 		fontWeight: '800',
-		color: brand.colors.ink,
+		color: colors.ink,
 		marginBottom: 4
 	},
 	itemDesc: {
 		fontSize: 12,
 		lineHeight: 17,
-		color: brand.colors.inkSoft
+		color: colors.inkSoft
 	},
 	doneBtn: {
-		backgroundColor: brand.colors.primary,
+		backgroundColor: colors.surfaceRaised,
 		paddingVertical: 15,
 		borderRadius: 16,
 		alignItems: 'center',
@@ -238,7 +238,7 @@ const styles = StyleSheet.create({
 	doneBtnText: {
 		fontSize: 14,
 		fontWeight: '800',
-		color: brand.colors.ink
+		color: colors.ink
 	}
 })
 

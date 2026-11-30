@@ -1,390 +1,295 @@
 import React, { useState } from 'react'
-import { createCompactStyles } from '@/constants/compact'
-import { Platform, Pressable, Text, View, useWindowDimensions } from 'react-native'
+import { Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
+import { SafeAreaView } from 'react-native-safe-area-context'
 import { Ionicons } from '@expo/vector-icons'
 import { router } from 'expo-router'
 import * as Haptics from 'expo-haptics'
-import { useSafeAreaInsets } from 'react-native-safe-area-context'
+import { Image } from 'expo-image'
+import { LinearGradient } from 'expo-linear-gradient'
+import { StatusBar } from 'expo-status-bar'
 
-import { OnboardingBackground } from '@/components/onboarding-background'
-import { OnboardingCloud } from '@/components/onboarding-cloud'
+import { HeaderNavButton } from '@/components/header-nav-button'
 
 const MAX_SELECTIONS = 3
-
-const TONE_CARDS = [
-	{
-		label: 'Focused',
-		description: 'Protect deep work and keep your next step clear.',
-		icon: 'compass-outline'
-	},
-	{
-		label: 'Gentle',
-		description: 'Move kindly and leave enough room to breathe today.',
-		icon: 'flower-outline'
-	},
-	{
-		label: 'Grounded',
-		description: 'Stay rooted in what matters instead of rushing everywhere.',
-		icon: 'leaf-outline'
-	},
-	{
-		label: 'Brave',
-		description: 'Face the task you have been avoiding with calm courage.',
-		icon: 'flash-outline'
-	},
-	{
-		label: 'Balanced',
-		description: 'Make space for work, rest, and the people you love.',
-		icon: 'aperture-outline'
-	},
-	{
-		label: 'Reflective',
-		description: 'Notice what helps and keep the lessons from each day.',
-		icon: 'sparkles-outline'
-	}
+const TONE_ROWS = [
+	[
+		{ label: 'Focused', description: 'Make room for deep work', icon: 'compass-outline', color: '#c2d8f5' },
+		{ label: 'Gentle', description: 'Give yourself breathing room', icon: 'flower-outline', color: '#f4cbd8' }
+	],
+	[
+		{ label: 'Grounded', description: 'Stay close to what matters', icon: 'leaf-outline', color: '#c0ebd0' },
+		{ label: 'Brave', description: 'Face what feels difficult', icon: 'flash-outline', color: '#f8d0a2' }
+	],
+	[
+		{ label: 'Balanced', description: 'Leave time for work and rest', icon: 'aperture-outline', color: '#c9e9e9' },
+		{ label: 'Reflective', description: 'Notice what helps', icon: 'sparkles-outline', color: '#e2d3f9' }
+	]
 ] as const
 
-type ToneLabel = (typeof TONE_CARDS)[number]['label']
+type ToneLabel = (typeof TONE_ROWS)[number][number]['label']
 
 export default function ManifestationScreen() {
-	const insets = useSafeAreaInsets()
-	const { width, height } = useWindowDimensions()
-
-	const compactLayout = height <= 860
-	const tinyLayout = height <= 760
-	const cloudSize = Math.min(width - 184, tinyLayout ? 104 : compactLayout ? 116 : 126)
-
 	const [selectedTones, setSelectedTones] = useState<ToneLabel[]>([])
-	const isComplete = selectedTones.length === MAX_SELECTIONS
+	const selectedCount = selectedTones.length
+	const isComplete = selectedCount === MAX_SELECTIONS
 
 	const handleSelect = (tone: ToneLabel) => {
-		Haptics.selectionAsync()
+		void Haptics.selectionAsync().catch(() => {})
 		setSelectedTones((current) => {
-			if (current.includes(tone)) {
-				return current.filter((value) => value !== tone)
-			}
-
-			if (current.length >= MAX_SELECTIONS) {
-				return current
-			}
-
+			if (current.includes(tone)) return current.filter((label) => label !== tone)
+			if (current.length >= MAX_SELECTIONS) return current
 			return [...current, tone]
 		})
 	}
 
 	const handleFinish = () => {
 		if (!isComplete) return
-		Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success)
+		void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {})
 		router.push('/pillars')
 	}
 
 	return (
 		<View style={styles.root}>
-			<OnboardingBackground />
+			<Image
+				source={require('../assets/images/tone-landscape.jpg')}
+				style={StyleSheet.absoluteFill}
+				contentFit="cover"
+				contentPosition={{ left: '50%', top: '39%' }}
+				accessible={false}
+				pointerEvents="none"
+			/>
+			<LinearGradient
+				colors={['rgba(10,25,33,0.72)', 'rgba(10,25,33,0.25)', 'rgba(6,19,28,0.48)', 'rgba(6,19,28,0.55)']}
+				locations={[0, 0.36, 0.67, 1]}
+				style={StyleSheet.absoluteFill}
+				pointerEvents="none"
+			/>
+			<StatusBar style="light" />
 
-			<View
-				style={[
-					styles.content,
-					compactLayout && styles.contentCompact,
-					tinyLayout && styles.contentTiny,
-					{
-						paddingTop: insets.top + 10,
-						paddingBottom: Math.max(insets.bottom + 18, 24)
-					}
-				]}
-			>
-				<View style={styles.header}>
-					<Pressable onPress={() => router.back()} style={styles.backButton}>
-						<Ionicons name='arrow-back' size={24} color='#222222' />
-					</Pressable>
-				</View>
-
-				<View
-					style={[
-						styles.heroSection,
-						compactLayout && styles.heroSectionCompact,
-						tinyLayout && styles.heroSectionTiny
-					]}
+			<SafeAreaView style={styles.safeArea}>
+				<ScrollView
+					contentContainerStyle={styles.scrollContent}
+					showsVerticalScrollIndicator={false}
+					alwaysBounceVertical={false}
+					overScrollMode="never"
 				>
-					<OnboardingCloud size={cloudSize} mood='smile' />
-				</View>
+					<View style={styles.content}>
+						<HeaderNavButton icon="arrow-back" fallbackHref="/contract" />
+						<Text accessibilityRole="header" style={styles.title}>
+							Set the tone for your days ahead.
+						</Text>
 
-				<View
-					style={[
-						styles.copySection,
-						compactLayout && styles.copySectionCompact,
-						tinyLayout && styles.copySectionTiny
-					]}
-				>
-					<Text style={[styles.title, compactLayout && styles.titleCompact, tinyLayout && styles.titleTiny]}>
-						Set the tone{'\n'}for your days ahead.
-					</Text>
-					<Text
-						style={[
-							styles.subtitle,
-							compactLayout && styles.subtitleCompact,
-							tinyLayout && styles.subtitleTiny
-						]}
-					>
-						Choose 3 energies you want more of
-					</Text>
-					<Text style={[styles.helperText, tinyLayout && styles.helperTextTiny]}>
-						{selectedTones.length}/{MAX_SELECTIONS} selected
-					</Text>
-				</View>
-
-				<View style={[styles.grid, compactLayout && styles.gridCompact, tinyLayout && styles.gridTiny]}>
-					{TONE_CARDS.map((tone) => {
-						const isSelected = selectedTones.includes(tone.label)
-
-						return (
-							<Pressable
-								key={tone.label}
-								onPress={() => handleSelect(tone.label)}
-								style={({ pressed }) => [
-									styles.card,
-									compactLayout && styles.cardCompact,
-									tinyLayout && styles.cardTiny,
-									isSelected && styles.cardSelected,
-									pressed && styles.cardPressed
-								]}
-							>
-								<View style={[styles.iconWrap, isSelected && styles.iconWrapSelected]}>
-									<Ionicons name={tone.icon} size={tinyLayout ? 18 : 20} color='#3f514a' />
-								</View>
-
-								<Text style={[styles.cardTitle, tinyLayout && styles.cardTitleTiny]}>{tone.label}</Text>
-								<Text
-									style={[
-										styles.cardDescription,
-										compactLayout && styles.cardDescriptionCompact,
-										tinyLayout && styles.cardDescriptionTiny
-									]}
-								>
-									{tone.description}
+						<View style={styles.choices}>
+							<View style={styles.selectionHeader}>
+								<Text style={styles.instruction}>Choose 3 tones</Text>
+								<Text accessibilityLiveRegion="polite" style={styles.selectionCount}>
+									{selectedCount}/{MAX_SELECTIONS} selected
 								</Text>
-							</Pressable>
-						)
-					})}
-				</View>
+							</View>
+							<View
+								style={styles.progress}
+								accessibilityElementsHidden
+								importantForAccessibility="no-hide-descendants"
+							>
+								{Array.from({ length: MAX_SELECTIONS }, (_, index) => (
+									<View
+										key={index}
+										style={[styles.progressSegment, index < selectedCount && styles.progressSegmentFilled]}
+									/>
+								))}
+							</View>
 
-				<View style={[styles.bottomActionWrap, compactLayout && styles.bottomActionWrapCompact]}>
-					<Pressable
-						style={[styles.continueButton, !isComplete && styles.continueButtonDisabled]}
-						onPress={handleFinish}
-						disabled={!isComplete}
-					>
-						<Text style={styles.continueButtonText}>Continue</Text>
-					</Pressable>
-				</View>
-			</View>
+							<View style={styles.grid}>
+								{TONE_ROWS.map((row) => (
+									<View key={row[0].label} style={styles.row}>
+										{row.map(({ label, description, icon, color }) => {
+											const selected = selectedTones.includes(label)
+											const disabled = isComplete && !selected
+
+											return (
+												<Pressable
+													key={label}
+													accessibilityLabel={label}
+													accessibilityHint={description}
+													accessibilityRole="checkbox"
+													accessibilityState={{ checked: selected, disabled }}
+													aria-checked={selected}
+													disabled={disabled}
+													onPress={() => handleSelect(label)}
+													style={({ pressed }) => [
+														styles.tone,
+														selected && styles.toneSelected,
+														disabled && styles.toneDisabled,
+														pressed && styles.pressed
+													]}
+												>
+													<View style={styles.toneHeading}>
+														<Ionicons name={icon} size={20} color={color} />
+														<Text style={styles.toneLabel}>{label}</Text>
+														{selected && <Ionicons name="checkmark" size={17} color="#ffe0b5" />}
+													</View>
+													<Text style={styles.toneDescription}>{description}</Text>
+												</Pressable>
+											)
+										})}
+									</View>
+								))}
+							</View>
+
+							<Pressable
+								accessibilityRole="button"
+								accessibilityLabel="Continue"
+								accessibilityState={{ disabled: !isComplete }}
+								style={({ pressed }) => [
+									styles.continueButton,
+									!isComplete && styles.continueDisabled,
+									pressed && styles.pressed
+								]}
+								onPress={handleFinish}
+								disabled={!isComplete}
+							>
+								<Text style={styles.continueText}>Continue</Text>
+								<Ionicons name="arrow-forward" size={19} color="#ffffff" />
+							</Pressable>
+						</View>
+					</View>
+				</ScrollView>
+			</SafeAreaView>
 		</View>
 	)
 }
 
-const styles = createCompactStyles({
+const styles = StyleSheet.create({
 	root: {
 		flex: 1,
-		backgroundColor: '#eefaf5'
+		backgroundColor: '#142c35'
+	},
+	safeArea: {
+		flex: 1
+	},
+	scrollContent: {
+		flexGrow: 1,
+		alignItems: 'center',
+		paddingHorizontal: 20,
+		paddingTop: 10,
+		paddingBottom: 24
 	},
 	content: {
-		flex: 1,
-		paddingHorizontal: 22
-	},
-	contentCompact: {
-		paddingHorizontal: 18
-	},
-	contentTiny: {
-		paddingHorizontal: 16
-	},
-	header: {
-		alignItems: 'flex-start'
-	},
-	backButton: {
-		width: 52,
-		height: 52,
-		borderRadius: 26,
-		alignItems: 'center',
-		justifyContent: 'center',
-		backgroundColor: 'rgba(255,255,255,0.52)',
-		shadowColor: 'rgba(119, 187, 165, 0.22)',
-		shadowOpacity: 1,
-		shadowRadius: 24,
-		shadowOffset: { width: 0, height: 10 },
-		elevation: 4
-	},
-	heroSection: {
-		alignItems: 'center',
-		justifyContent: 'center',
-		marginTop: 6
-	},
-	heroSectionCompact: {
-		marginTop: 4
-	},
-	heroSectionTiny: {
-		marginTop: 2
-	},
-	copySection: {
-		alignItems: 'center',
-		marginTop: 8
-	},
-	copySectionCompact: {
-		marginTop: 6
-	},
-	copySectionTiny: {
-		marginTop: 4
+		flexGrow: 1,
+		width: '100%',
+		maxWidth: 480
 	},
 	title: {
-		color: '#111111',
-		textAlign: 'center',
-		fontSize: 30,
-		lineHeight: 34,
-		letterSpacing: -0.8,
-		fontFamily: Platform.select({ ios: 'Georgia', android: 'serif' }),
-		fontWeight: '700'
+		maxWidth: 370,
+		marginTop: 24,
+		color: '#fff9ef',
+		fontFamily: Platform.select({ android: 'serif', default: 'Georgia' }),
+		fontSize: 42,
+		lineHeight: 46,
+		letterSpacing: -0.9
 	},
-	titleCompact: {
-		fontSize: 27,
-		lineHeight: 31
+	choices: {
+		marginTop: 'auto',
+		paddingTop: 40
 	},
-	titleTiny: {
-		fontSize: 24,
-		lineHeight: 27
-	},
-	subtitle: {
-		marginTop: 8,
-		color: '#444444',
-		fontSize: 14,
-		lineHeight: 19,
-		textAlign: 'center'
-	},
-	subtitleCompact: {
-		fontSize: 13,
-		lineHeight: 18
-	},
-	subtitleTiny: {
-		marginTop: 6,
-		fontSize: 12,
-		lineHeight: 17
-	},
-	helperText: {
-		marginTop: 6,
-		fontSize: 12,
-		fontWeight: '700',
-		color: '#4d7b6c'
-	},
-	helperTextTiny: {
-		fontSize: 11
-	},
-	grid: {
-		marginTop: 12,
+	selectionHeader: {
 		flexDirection: 'row',
 		flexWrap: 'wrap',
-		columnGap: 10,
-		rowGap: 10
-	},
-	gridCompact: {
-		marginTop: 10,
-		columnGap: 8,
-		rowGap: 8
-	},
-	gridTiny: {
-		marginTop: 8
-	},
-	card: {
-		width: '48.2%',
-		minHeight: 126,
-		borderRadius: 22,
-		paddingHorizontal: 13,
-		paddingTop: 12,
-		paddingBottom: 11,
-		backgroundColor: 'rgba(255,255,255,0.9)',
-		borderWidth: 1,
-		borderColor: 'rgba(106, 207, 168, 0.20)',
-		shadowColor: 'rgba(119, 187, 165, 0.10)',
-		shadowOpacity: 1,
-		shadowRadius: 14,
-		shadowOffset: { width: 0, height: 6 },
-		elevation: 2
-	},
-	cardCompact: {
-		minHeight: 118,
-		paddingHorizontal: 12,
-		paddingTop: 11,
-		paddingBottom: 10
-	},
-	cardTiny: {
-		minHeight: 110,
-		borderRadius: 20,
-		paddingHorizontal: 11,
-		paddingTop: 10,
-		paddingBottom: 9
-	},
-	cardPressed: {
-		backgroundColor: 'rgba(239, 250, 245, 0.96)'
-	},
-	cardSelected: {
-		backgroundColor: 'rgba(225, 247, 236, 0.98)',
-		borderColor: 'rgba(73, 197, 143, 0.42)'
-	},
-	iconWrap: {
-		width: 40,
-		height: 40,
-		borderRadius: 20,
-		alignItems: 'center',
-		justifyContent: 'center',
-		backgroundColor: 'rgba(187, 239, 215, 0.7)',
+		alignItems: 'baseline',
+		justifyContent: 'space-between',
+		gap: 8,
 		marginBottom: 10
 	},
-	iconWrapSelected: {
-		backgroundColor: 'rgba(146, 231, 194, 0.76)'
+	instruction: {
+		color: '#ffffff',
+		fontSize: 15,
+		fontWeight: '700'
 	},
-	cardTitle: {
-		fontSize: 14,
-		lineHeight: 18,
-		fontWeight: '800',
-		color: '#111111'
-	},
-	cardTitleTiny: {
+	selectionCount: {
+		color: '#ffe0b5',
 		fontSize: 13,
+		fontWeight: '600'
+	},
+	progress: {
+		flexDirection: 'row',
+		gap: 5,
+		marginBottom: 15
+	},
+	progressSegment: {
+		flex: 1,
+		height: 3,
+		borderRadius: 999,
+		backgroundColor: 'rgba(255,236,215,0.34)'
+	},
+	progressSegmentFilled: {
+		backgroundColor: '#ffe0b5'
+	},
+	grid: {
+		gap: 9
+	},
+	row: {
+		flexDirection: 'row',
+		gap: 9
+	},
+	tone: {
+		flex: 1,
+		minHeight: 76,
+		paddingHorizontal: 11,
+		paddingVertical: 10,
+		gap: 5,
+		borderWidth: 1,
+		borderRadius: 14,
+		borderColor: 'rgba(231,240,242,0.34)',
+		backgroundColor: 'rgba(8,23,32,0.66)'
+	},
+	toneSelected: {
+		borderColor: '#ffe0b5',
+		backgroundColor: 'rgba(67,50,43,0.87)'
+	},
+	toneDisabled: {
+		opacity: 0.72
+	},
+	pressed: {
+		opacity: 0.82
+	},
+	toneHeading: {
+		flexDirection: 'row',
+		alignItems: 'center',
+		gap: 6,
+		minHeight: 24
+	},
+	toneLabel: {
+		flex: 1,
+		minWidth: 0,
+		color: '#ffffff',
+		fontSize: 14,
+		fontWeight: '700'
+	},
+	toneDescription: {
+		color: '#e1eae9',
+		fontSize: 12,
 		lineHeight: 16
 	},
-	cardDescription: {
-		marginTop: 5,
-		fontSize: 12,
-		lineHeight: 16,
-		color: '#4f5f58'
-	},
-	cardDescriptionCompact: {
-		fontSize: 11,
-		lineHeight: 15
-	},
-	cardDescriptionTiny: {
-		marginTop: 4,
-		fontSize: 10,
-		lineHeight: 14
-	},
-	bottomActionWrap: {
-		marginTop: 'auto',
-		paddingTop: 12
-	},
-	bottomActionWrapCompact: {
-		paddingTop: 10
-	},
 	continueButton: {
-		backgroundColor: '#050505',
-		borderRadius: 999,
-		paddingVertical: 16,
+		flexDirection: 'row',
 		alignItems: 'center',
-		justifyContent: 'center'
+		justifyContent: 'center',
+		gap: 9,
+		minHeight: 54,
+		marginTop: 16,
+		paddingVertical: 12,
+		paddingHorizontal: 16,
+		borderWidth: 1,
+		borderColor: 'rgba(255,255,255,0.2)',
+		borderRadius: 999,
+		backgroundColor: '#0f0f0f'
 	},
-	continueButtonDisabled: {
-		opacity: 0.42
+	continueDisabled: {
+		opacity: 0.55
 	},
-	continueButtonText: {
-		color: '#FFFFFF',
-		fontSize: 17,
-		fontWeight: '800',
-		letterSpacing: -0.3
+	continueText: {
+		color: '#ffffff',
+		fontSize: 16,
+		fontWeight: '800'
 	}
 })

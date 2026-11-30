@@ -11,7 +11,7 @@
       dialect: process.env.DB_DIALECT || 'mysql'
     },
     jwt: {
-      accessSecret: process.env.JWT_ACCESS_SECRET || 'change_me_access_secret',
+      accessSecret: process.env.JWT_ACCESS_SECRET,
       accessExpiresIn: process.env.JWT_ACCESS_EXPIRES_IN || '1h'
     }
   }

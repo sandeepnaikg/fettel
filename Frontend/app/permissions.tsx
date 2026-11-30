@@ -1,9 +1,12 @@
-import React, { useState } from 'react'
+import React, { useContext, useState } from 'react'
 import { View, Text, StyleSheet, ScrollView, Pressable, Switch, Alert } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
+import { requestRecordingPermissionsAsync } from 'expo-audio'
 import { router } from 'expo-router'
 import { Ionicons } from '@expo/vector-icons'
-import { brand, shadows } from '@/constants/brand'
+import { brand, shadows as onboardingShadows } from '@/constants/brand'
+import { workspaceColors, workspaceShadows } from '@/constants/workspace-theme'
+import { WorkspaceAppearance, WorkspaceBackdrop } from '@/components/workspace-appearance'
 import { useAppContext } from '@/context/AppContext'
 import { OnboardingBackground } from '@/components/onboarding-background'
 import { HeaderNavButton } from '@/components/header-nav-button'
@@ -46,14 +49,17 @@ const PERMISSION_CONFIGS: PermissionItem[] = [
 	{
 		key: 'microphone',
 		title: 'Microphone & Audio',
-		subtitle: 'Voice study memos & ambient engine',
-		reason: 'Allows recording quick spoken audio notes after sessions and calibrates white noise / binaural beats to room acoustics.',
+		subtitle: 'Tara dictation and lesson recordings',
+		reason: 'Records speech when you tap the microphone in Tara or Study Cards.',
 		icon: 'mic-outline',
 		critical: false
 	}
 ]
 
 export default function PermissionsScreen() {
+	const workspace = useContext(WorkspaceAppearance)
+	const colors = workspace ? workspaceColors : { ...brand.colors, onAction: brand.colors.ink }
+	const styles = workspace ? darkStyles : lightStyles
 	const { permissions, updatePermission } = useAppContext()
 	const [disclosureVisible, setDisclosureVisible] = useState(false)
 	const [pendingGrantAll, setPendingGrantAll] = useState(false)
@@ -72,9 +78,8 @@ export default function PermissionsScreen() {
 			updatePermission('notifications', true)
 			updatePermission('usageAccess', true)
 			updatePermission('overlay', true)
-			updatePermission('microphone', true)
 			Alert.alert('Permissions Configured', 'All focus shield permissions have been granted.', [
-				{ text: 'Enter Sage Mode', onPress: () => router.replace('/(tabs)') }
+				{ text: 'Enter Sage Mode', onPress: () => router.replace('/dashboard') }
 			])
 		} else {
 			updatePermission('usageAccess', true)
@@ -83,6 +88,12 @@ export default function PermissionsScreen() {
 	}
 
 	const handlePermissionToggle = (key: PermissionItem['key'], val: boolean) => {
+		if (key === 'microphone' && val) {
+			void requestRecordingPermissionsAsync().then((permission) => {
+				updatePermission('microphone', permission.granted)
+			}).catch(() => Alert.alert('Microphone', 'Microphone access is unavailable on this device.'))
+			return
+		}
 		if (val && (key === 'usageAccess' || key === 'overlay')) {
 			setPendingGrantAll(false)
 			setDisclosureVisible(true)
@@ -98,29 +109,29 @@ export default function PermissionsScreen() {
 				'Usage Access and Overlay permissions are required for the Focus Shield to block apps in real time. You can still proceed, but app blocking will run in simulated mode.',
 				[
 					{ text: 'Configure Now', style: 'cancel' },
-					{ text: 'Proceed Anyway', onPress: () => router.replace('/(tabs)') }
+					{ text: 'Proceed Anyway', onPress: () => router.replace('/dashboard') }
 				]
 			)
 			return
 		}
-		router.replace('/(tabs)')
+		router.replace('/dashboard')
 	}
 
 	return (
 		<SafeAreaView style={styles.container}>
-			<OnboardingBackground />
+			{workspace ? <WorkspaceBackdrop /> : <OnboardingBackground />}
 			<View style={styles.header}>
-				<HeaderNavButton icon="arrow-back" fallbackHref="/(tabs)" />
-				<Text style={styles.headerTitle}>Permissions Setup</Text>
-				<Pressable onPress={() => router.replace('/(tabs)')} style={styles.skipBtn}>
-					<Text style={styles.skipText}>Skip</Text>
+				<HeaderNavButton icon="arrow-back" fallbackHref="/dashboard" />
+				<Text style={styles.headerTitle}>{workspace ? 'Permissions' : 'Permissions Setup'}</Text>
+				<Pressable onPress={() => workspace && router.canGoBack() ? router.back() : router.replace('/dashboard')} style={styles.skipBtn}>
+					<Text style={styles.skipText}>{workspace ? 'Done' : 'Skip'}</Text>
 				</Pressable>
 			</View>
 
 			<ScrollView contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false}>
 				<View style={styles.heroBox}>
 					<View style={styles.heroIconCircle}>
-						<Ionicons name="shield-checkmark" size={32} color={brand.colors.primary} />
+						<Ionicons name="shield-checkmark" size={32} color={colors.primary} />
 					</View>
 					<Text style={styles.heroTitle}>Why Real App Blocking Needs This</Text>
 					<Text style={styles.heroDesc}>
@@ -139,7 +150,7 @@ export default function PermissionsScreen() {
 									<Ionicons
 										name={item.icon}
 										size={22}
-										color={isGranted ? brand.colors.primary : brand.colors.inkSoft}
+										color={isGranted ? colors.primary : colors.inkSoft}
 									/>
 								</View>
 								<View style={styles.permTextWrap}>
@@ -156,12 +167,12 @@ export default function PermissionsScreen() {
 								<Switch
 									value={isGranted}
 									onValueChange={(val) => handlePermissionToggle(item.key, val)}
-									trackColor={{ false: brand.colors.surfaceSoft, true: brand.colors.primary }}
-									thumbColor={brand.colors.surface}
+									trackColor={{ false: colors.surfaceSoft, true: colors.primary }}
+									thumbColor={colors.surface}
 								/>
 							</View>
 							<View style={styles.reasonBox}>
-								<Ionicons name="information-circle-outline" size={16} color={brand.colors.inkSoft} />
+								<Ionicons name="information-circle-outline" size={16} color={colors.inkSoft} />
 								<Text style={styles.reasonText}>{item.reason}</Text>
 							</View>
 						</View>
@@ -171,18 +182,18 @@ export default function PermissionsScreen() {
 				{/* OEM Survival Setup Banner */}
 				<Pressable style={styles.oemCard} onPress={() => router.push('/keep-alive')}>
 					<View style={styles.oemIconCircle}>
-						<Ionicons name="battery-charging-outline" size={20} color={brand.colors.primary} />
+						<Ionicons name="battery-charging-outline" size={20} color={colors.primary} />
 					</View>
 					<View style={styles.oemCopy}>
 						<Text style={styles.oemTitle}>Background Survival Setup</Text>
 						<Text style={styles.oemSub}>Stop Xiaomi, Samsung, Oppo & Vivo from killing timers</Text>
 					</View>
-					<Ionicons name="chevron-forward" size={16} color={brand.colors.inkSoft} />
+					<Ionicons name="chevron-forward" size={16} color={colors.inkSoft} />
 				</Pressable>
 
 				<View style={styles.buttonStack}>
 					<Pressable style={styles.grantAllBtn} onPress={handleGrantAll}>
-						<Ionicons name="checkmark-done" size={20} color={brand.colors.ink} />
+						<Ionicons name="checkmark-done" size={20} color={colors.onAction} />
 						<Text style={styles.grantAllBtnText}>Grant All Recommended</Text>
 					</Pressable>
 
@@ -203,10 +214,13 @@ export default function PermissionsScreen() {
 	)
 }
 
-const styles = StyleSheet.create({
+const permissionStyles = (workspace: boolean) => {
+	const colors = workspace ? workspaceColors : { ...brand.colors, onAction: brand.colors.ink }
+	const shadows = workspace ? workspaceShadows : onboardingShadows
+	return StyleSheet.create({
 	container: {
 		flex: 1,
-		backgroundColor: brand.colors.canvas
+		backgroundColor: colors.canvas
 	},
 	header: {
 		flexDirection: 'row',
@@ -219,7 +233,7 @@ const styles = StyleSheet.create({
 	headerTitle: {
 		fontSize: 18,
 		fontWeight: '800',
-		color: brand.colors.ink
+		color: colors.ink
 	},
 	skipBtn: {
 		paddingHorizontal: 8,
@@ -228,7 +242,7 @@ const styles = StyleSheet.create({
 	skipText: {
 		fontSize: 14,
 		fontWeight: '700',
-		color: brand.colors.inkSoft
+		color: colors.inkSoft
 	},
 	scrollContent: {
 		paddingHorizontal: 20,
@@ -236,10 +250,10 @@ const styles = StyleSheet.create({
 		paddingBottom: 48
 	},
 	heroBox: {
-		backgroundColor: brand.colors.surface,
+		backgroundColor: colors.surface,
 		borderRadius: 24,
 		borderWidth: 1,
-		borderColor: brand.colors.border,
+		borderColor: colors.border,
 		padding: 20,
 		alignItems: 'center',
 		marginBottom: 20,
@@ -249,7 +263,7 @@ const styles = StyleSheet.create({
 		width: 60,
 		height: 60,
 		borderRadius: 30,
-		backgroundColor: brand.colors.surfaceSoft,
+		backgroundColor: colors.surfaceSoft,
 		alignItems: 'center',
 		justifyContent: 'center',
 		marginBottom: 12
@@ -257,37 +271,37 @@ const styles = StyleSheet.create({
 	heroTitle: {
 		fontSize: 18,
 		fontWeight: '800',
-		color: brand.colors.ink,
+		color: colors.ink,
 		textAlign: 'center',
 		marginBottom: 8
 	},
 	heroDesc: {
 		fontSize: 13,
 		lineHeight: 19,
-		color: brand.colors.inkSoft,
+		color: colors.inkSoft,
 		textAlign: 'center'
 	},
 	sectionHeader: {
 		fontSize: 13,
 		fontWeight: '800',
-		color: brand.colors.inkSoft,
+		color: colors.inkSoft,
 		textTransform: 'uppercase',
 		letterSpacing: 1,
 		marginBottom: 12,
 		marginLeft: 4
 	},
 	permCard: {
-		backgroundColor: brand.colors.surface,
+		backgroundColor: colors.surface,
 		borderRadius: 20,
 		borderWidth: 1,
-		borderColor: brand.colors.border,
+		borderColor: colors.border,
 		padding: 16,
 		marginBottom: 14,
 		...shadows.soft
 	},
 	permCardGranted: {
-		borderColor: 'rgba(45, 190, 142, 0.35)',
-		backgroundColor: 'rgba(255, 255, 255, 0.95)'
+		borderColor: workspace ? colors.border : 'rgba(45, 190, 142, 0.35)',
+		backgroundColor: workspace ? colors.surface : 'rgba(255, 255, 255, 0.95)'
 	},
 	cardTopRow: {
 		flexDirection: 'row',
@@ -299,12 +313,12 @@ const styles = StyleSheet.create({
 		width: 44,
 		height: 44,
 		borderRadius: 14,
-		backgroundColor: brand.colors.surfaceSoft,
+		backgroundColor: colors.surfaceSoft,
 		alignItems: 'center',
 		justifyContent: 'center'
 	},
 	permIconWrapGranted: {
-		backgroundColor: 'rgba(45, 190, 142, 0.15)'
+		backgroundColor: workspace ? colors.surfaceSoft : 'rgba(45, 190, 142, 0.15)'
 	},
 	permTextWrap: {
 		flex: 1
@@ -318,7 +332,7 @@ const styles = StyleSheet.create({
 	permTitle: {
 		fontSize: 16,
 		fontWeight: '800',
-		color: brand.colors.ink
+		color: colors.ink
 	},
 	criticalPill: {
 		backgroundColor: 'rgba(255, 143, 174, 0.2)',
@@ -329,29 +343,29 @@ const styles = StyleSheet.create({
 	criticalPillText: {
 		fontSize: 9,
 		fontWeight: '800',
-		color: '#d63031',
+		color: workspace ? colors.danger : '#d63031',
 		letterSpacing: 0.5
 	},
 	permSub: {
 		fontSize: 12,
-		color: brand.colors.inkSoft,
+		color: colors.inkSoft,
 		marginTop: 2
 	},
 	reasonBox: {
 		flexDirection: 'row',
 		alignItems: 'flex-start',
 		gap: 8,
-		backgroundColor: brand.colors.canvas,
+		backgroundColor: colors.canvas,
 		borderRadius: 12,
 		padding: 10,
 		borderWidth: 1,
-		borderColor: brand.colors.border
+		borderColor: colors.border
 	},
 	reasonText: {
 		flex: 1,
 		fontSize: 12,
 		lineHeight: 18,
-		color: brand.colors.inkSoft
+		color: colors.inkSoft
 	},
 	buttonStack: {
 		gap: 12,
@@ -362,27 +376,27 @@ const styles = StyleSheet.create({
 		alignItems: 'center',
 		justifyContent: 'center',
 		gap: 8,
-		backgroundColor: brand.colors.primary,
+		backgroundColor: colors.primary,
 		paddingVertical: 16,
 		borderRadius: 18,
 		...shadows.soft
 	},
 	grantAllBtnText: {
-		color: brand.colors.ink,
+		color: colors.onAction,
 		fontSize: 15,
 		fontWeight: '800'
 	},
 	continueBtn: {
 		alignItems: 'center',
 		justifyContent: 'center',
-		backgroundColor: brand.colors.surface,
+		backgroundColor: colors.surface,
 		borderWidth: 1,
-		borderColor: brand.colors.border,
+		borderColor: colors.border,
 		paddingVertical: 15,
 		borderRadius: 18
 	},
 	continueBtnText: {
-		color: brand.colors.ink,
+		color: colors.ink,
 		fontSize: 14,
 		fontWeight: '700'
 	},
@@ -390,9 +404,9 @@ const styles = StyleSheet.create({
 		flexDirection: 'row',
 		alignItems: 'center',
 		gap: 12,
-		backgroundColor: brand.colors.surface,
+		backgroundColor: colors.surface,
 		borderWidth: 1,
-		borderColor: brand.colors.border,
+		borderColor: colors.border,
 		borderRadius: 18,
 		padding: 14,
 		marginVertical: 4,
@@ -402,7 +416,7 @@ const styles = StyleSheet.create({
 		width: 38,
 		height: 38,
 		borderRadius: 12,
-		backgroundColor: brand.colors.surfaceSoft,
+		backgroundColor: colors.surfaceSoft,
 		alignItems: 'center',
 		justifyContent: 'center'
 	},
@@ -412,11 +426,15 @@ const styles = StyleSheet.create({
 	oemTitle: {
 		fontSize: 13,
 		fontWeight: '700',
-		color: brand.colors.ink
+		color: colors.ink
 	},
 	oemSub: {
 		fontSize: 11,
-		color: brand.colors.inkSoft,
+		color: colors.inkSoft,
 		marginTop: 2
 	}
 })
+}
+
+const lightStyles = permissionStyles(false)
+const darkStyles = permissionStyles(true)

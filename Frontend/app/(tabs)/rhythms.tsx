@@ -10,21 +10,21 @@ import {
 	TextInput,
 	ActivityIndicator,
 	Alert,
-	Platform
+	type TextStyle,
+	type ViewStyle
 } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
 import { Ionicons } from '@expo/vector-icons'
+import { router } from 'expo-router'
 import { LinearGradient } from 'expo-linear-gradient'
 
-import { brand, shadows } from '@/constants/brand'
+import { workspaceColors as colors, workspaceContent, workspaceGradients, workspaceHeading, workspaceShadows as shadows } from '@/constants/workspace-theme'
 import { DEFAULT_TRACK_ID, LEARNING_TRACKS, type LearningTrackId } from '@/constants/learning'
 import { generateAIBreakdown, type BreakdownSource } from '@/lib/ai-breakdown'
 import { useAppContext } from '../../context/AppContext'
-import { OnboardingBackground } from '@/components/onboarding-background'
-import { HeaderNavButton } from '@/components/header-nav-button'
+import { WorkspaceBackdrop } from '@/components/workspace-appearance'
+import { WorkspaceHeaderActions } from '@/components/workspace-header-actions'
 import { SectionAccordion } from '@/components/section-accordion'
-import { QuickAddFab } from '@/components/quick-add-fab'
-import { useFabScroll } from '@/hooks/use-fab-scroll'
 
 type RoutineItem = {
 	id: string
@@ -64,7 +64,6 @@ function getRoutineDescription(title: string) {
 
 export default function RoutinesScreen() {
 	const { tasks, addTask, toggleTaskCompletion } = useAppContext()
-	const { isFabVisible, onScroll } = useFabScroll(30)
 
 	const [routines, setRoutines] = useState(INITIAL_ROUTINES)
 	const [taskInput, setTaskInput] = useState('')
@@ -157,22 +156,21 @@ export default function RoutinesScreen() {
 
 	return (
 		<SafeAreaView style={styles.container}>
-			<OnboardingBackground />
+			<WorkspaceBackdrop />
 			<ScrollView
 				contentContainerStyle={styles.scrollContent}
 				showsVerticalScrollIndicator={false}
-				onScroll={onScroll}
 				scrollEventThrottle={16}
 			>
 				<View style={styles.header}>
 					<View style={styles.headerRow}>
 						<View style={styles.headerCopy}>
-							<Text style={styles.headerTitle}>Rhythm & Flow</Text>
+							<Text accessibilityRole="header" style={styles.headerTitle}>Rhythm</Text>
 							<Text style={styles.headerSubtitle}>
-								Build your day rhythm, then let AI break each topic into doable steps.
+								Plan routines and break study tasks into steps.
 							</Text>
 						</View>
-						<HeaderNavButton icon="close" fallbackHref="/(tabs)" />
+						<WorkspaceHeaderActions />
 					</View>
 				</View>
 
@@ -207,24 +205,19 @@ export default function RoutinesScreen() {
 							<View style={styles.flowHeroGlowPrimary} />
 							<View style={styles.flowHeroGlowSecondary} />
 							<LinearGradient
-								colors={['rgba(255,255,255,0.86)', 'rgba(255,255,255,0.26)']}
-								style={[StyleSheet.absoluteFillObject, { borderRadius: 28 }]}
+								colors={workspaceGradients.accent}
+								style={[StyleSheet.absoluteFill, { borderRadius: 28 }]}
 							/>
-							<Text style={styles.flowHeroEyebrow}>RHYTHM SYSTEM</Text>
 							<Text style={styles.flowHeroTitle}>
-								Design a day that protects your focus before distractions get a vote.
-							</Text>
-							<Text style={styles.flowHeroBody}>
-								Your current track is {selectedTrack.label}. Keep the structure simple, repeatable, and hard to
-								break.
+								Plan your focus blocks
 							</Text>
 							<View style={styles.flowSignalRow}>
 								<View style={styles.flowSignalChip}>
-									<Ionicons name="layers-outline" size={14} color={brand.colors.primary} />
+									<Ionicons name="layers-outline" size={14} color={colors.primary} />
 									<Text style={styles.flowSignalChipText}>{selectedTrack.label}</Text>
 								</View>
 								<View style={styles.flowSignalChip}>
-									<Ionicons name="play-forward-outline" size={14} color={brand.colors.primary} />
+									<Ionicons name="play-forward-outline" size={14} color={colors.primary} />
 									<Text style={styles.flowSignalChipText}>{selectedTrack.rhythmTemplate[0]}</Text>
 								</View>
 							</View>
@@ -232,12 +225,12 @@ export default function RoutinesScreen() {
 								<View style={styles.flowStatCard}>
 									<Text style={styles.flowStatLabel}>Active blocks</Text>
 									<Text style={styles.flowStatValue}>{activeRoutineCount}</Text>
-									<Text style={styles.flowStatFoot}>running now</Text>
+									<Text style={styles.flowStatFoot}>enabled</Text>
 								</View>
 								<View style={styles.flowStatCard}>
 									<Text style={styles.flowStatLabel}>Pending tasks</Text>
 									<Text style={styles.flowStatValue}>{pendingTasks.length}</Text>
-									<Text style={styles.flowStatFoot}>waiting for execution</Text>
+									<Text style={styles.flowStatFoot}>to do</Text>
 								</View>
 								<View style={styles.flowStatCard}>
 									<Text style={styles.flowStatLabel}>Blueprint steps</Text>
@@ -247,11 +240,11 @@ export default function RoutinesScreen() {
 							</View>
 							<View style={styles.flowHeroActions}>
 								<Pressable style={styles.flowHeroPrimaryAction} onPress={() => setRhythmView('planner')}>
-									<Ionicons name="sparkles-outline" size={14} color={brand.colors.ink} />
+									<Ionicons name="sparkles-outline" size={14} color={colors.ink} />
 									<Text style={styles.flowHeroPrimaryActionText}>Open AI planner</Text>
 								</Pressable>
 								<Pressable style={styles.flowHeroSecondaryAction} onPress={() => setRhythmView('tasks')}>
-									<Ionicons name="list-outline" size={14} color={brand.colors.ink} />
+									<Ionicons name="list-outline" size={14} color={colors.ink} />
 									<Text style={styles.flowHeroSecondaryActionText}>Task queue</Text>
 								</Pressable>
 							</View>
@@ -309,8 +302,12 @@ export default function RoutinesScreen() {
 									</View>
 								</View>
 								<Pressable style={styles.trackContextButton} onPress={() => setRhythmView('planner')}>
-									<Ionicons name="sparkles-outline" size={14} color={brand.colors.ink} />
+									<Ionicons name="sparkles-outline" size={14} color={colors.ink} />
 									<Text style={styles.trackContextButtonText}>Use this track in AI planner</Text>
+								</Pressable>
+								<Pressable style={styles.trackContextButton} onPress={() => router.push({ pathname: '/study-library', params: { track: selectedTrackId } })}>
+									<Ionicons name="book-outline" size={14} color={colors.ink} />
+									<Text style={styles.trackContextButtonText}>Browse notes and lessons</Text>
 								</Pressable>
 							</View>
 						</SectionAccordion>
@@ -326,8 +323,8 @@ export default function RoutinesScreen() {
 						>
 							<View style={styles.blueprintCard}>
 								<LinearGradient
-									colors={['rgba(255,255,255,0.78)', 'rgba(255,255,255,0.26)']}
-									style={[StyleSheet.absoluteFillObject, { borderRadius: 24 }]}
+									colors={workspaceGradients.card}
+									style={[StyleSheet.absoluteFill, { borderRadius: 24 }]}
 								/>
 								<Text style={styles.blueprintTitle}>A clean repeatable loop for {selectedTrack.label}</Text>
 								<Text style={styles.blueprintBody}>
@@ -369,14 +366,14 @@ export default function RoutinesScreen() {
 											<LinearGradient
 												colors={
 													routine.active
-														? ['rgba(255,255,255,0.88)', 'rgba(203,243,227,0.6)']
-														: ['rgba(255,255,255,0.76)', 'rgba(255,255,255,0.3)']
+														? workspaceGradients.accent
+														: workspaceGradients.card
 												}
-												style={[StyleSheet.absoluteFillObject, { borderRadius: 20 }]}
+												style={[StyleSheet.absoluteFill, { borderRadius: 20 }]}
 											/>
 											<View style={styles.routineTopRow}>
 												<View style={styles.routineIconWrap}>
-													<Ionicons name={routine.icon} size={16} color={brand.colors.primary} />
+													<Ionicons name={routine.icon} size={16} color={colors.primary} />
 												</View>
 												<View style={styles.routineTextWrap}>
 													<Text style={styles.routineTitle}>{routine.title}</Text>
@@ -388,8 +385,8 @@ export default function RoutinesScreen() {
 													</Text>
 												</View>
 												<Switch
-													trackColor={{ false: brand.colors.surfaceSoft, true: brand.colors.primary }}
-													thumbColor={brand.colors.surface}
+													trackColor={{ false: colors.surfaceSoft, true: colors.primary }}
+													thumbColor={colors.ink}
 													onValueChange={() => toggleRoutine(routine.id)}
 													value={routine.active}
 												/>
@@ -401,7 +398,7 @@ export default function RoutinesScreen() {
 							</View>
 						</SectionAccordion>
 						<Pressable style={styles.modeJumpButton} onPress={() => setRhythmView('planner')}>
-							<Ionicons name="sparkles-outline" size={14} color={brand.colors.ink} />
+							<Ionicons name="sparkles-outline" size={14} color={colors.ink} />
 							<Text style={styles.modeJumpText}>Open AI planner</Text>
 						</Pressable>
 					</>
@@ -411,15 +408,15 @@ export default function RoutinesScreen() {
 					<>
 						<View style={styles.taskInputSection}>
 							<LinearGradient
-								colors={['rgba(255,255,255,0.82)', 'rgba(255,255,255,0.45)']}
-								style={[StyleSheet.absoluteFillObject, { borderRadius: 24 }]}
+								colors={workspaceGradients.card}
+								style={[StyleSheet.absoluteFill, { borderRadius: 24 }]}
 							/>
 							<Text style={styles.inputEyebrow}>REAL AI TASK BREAKDOWN</Text>
 							<Text style={styles.inputSubtitle}>Current track: {selectedTrack.label}</Text>
 							<TextInput
 								style={styles.textInput}
 								placeholder={`e.g., Revise ${selectedTrack.label} chapter 3...`}
-								placeholderTextColor={brand.colors.inkSoft}
+								placeholderTextColor={colors.inkSoft}
 								value={taskInput}
 								onChangeText={(value) => {
 									setTaskInput(value)
@@ -434,14 +431,14 @@ export default function RoutinesScreen() {
 								</Pressable>
 								<Pressable style={styles.aiBtn} onPress={handleBreakDown} disabled={isBreakingDown}>
 									<LinearGradient
-										colors={[brand.colors.primary, '#1CA37B']}
-										style={[StyleSheet.absoluteFillObject, { borderRadius: 14 }]}
+										colors={workspaceGradients.button}
+										style={[StyleSheet.absoluteFill, { borderRadius: 14 }]}
 									/>
 									{isBreakingDown ? (
-										<ActivityIndicator size="small" color="white" />
+										<ActivityIndicator size="small" color={colors.onAction} />
 									) : (
 										<>
-											<Ionicons name="sparkles" size={14} color="white" />
+											<Ionicons name="sparkles" size={14} color={colors.onAction} />
 											<Text style={styles.aiBtnText}>Break It Down</Text>
 										</>
 									)}
@@ -453,7 +450,7 @@ export default function RoutinesScreen() {
 							<View style={styles.aiPreviewCard}>
 								<View style={styles.aiPreviewHeader}>
 									<View style={styles.aiPreviewHeaderLeft}>
-										<Ionicons name="flash-outline" size={18} color={brand.colors.primary} />
+										<Ionicons name="flash-outline" size={18} color={colors.primary} />
 										<Text style={styles.aiPreviewTitle}>AI plan ready</Text>
 									</View>
 									<Text style={styles.aiSourceText}>{aiSource === 'ai' ? 'Live AI' : 'Fallback'}</Text>
@@ -472,13 +469,13 @@ export default function RoutinesScreen() {
 								</View>
 
 								<Pressable style={styles.addPlanButton} onPress={handleAddBreakdownTasks}>
-									<Ionicons name="add-circle-outline" size={16} color={brand.colors.ink} />
+									<Ionicons name="add-circle-outline" size={16} color={colors.ink} />
 									<Text style={styles.addPlanButtonText}>Add plan to To-Do</Text>
 								</Pressable>
 							</View>
 						)}
 						<Pressable style={styles.modeJumpButton} onPress={() => setRhythmView('tasks')}>
-							<Ionicons name="checkbox-outline" size={14} color={brand.colors.ink} />
+							<Ionicons name="checkbox-outline" size={14} color={colors.ink} />
 							<Text style={styles.modeJumpText}>View task queue</Text>
 						</Pressable>
 					</>
@@ -499,10 +496,10 @@ export default function RoutinesScreen() {
 									onPress={() => toggleTaskCompletion(task.id)}
 								>
 									<LinearGradient
-										colors={['rgba(255,255,255,0.6)', 'rgba(255,255,255,0.2)']}
-										style={[StyleSheet.absoluteFillObject, { borderRadius: 16 }]}
+										colors={workspaceGradients.card}
+										style={[StyleSheet.absoluteFill, { borderRadius: 16 }]}
 									/>
-									<Ionicons name="ellipse-outline" size={20} color={brand.colors.inkSoft} />
+									<Ionicons name="ellipse-outline" size={20} color={colors.inkSoft} />
 									<View style={styles.taskTextCol}>
 										<Text style={styles.taskItemTitle}>{task.title}</Text>
 										<Text style={styles.taskItemMeta}>
@@ -522,17 +519,16 @@ export default function RoutinesScreen() {
 					</View>
 				)}
 			</ScrollView>
-			<QuickAddFab
-				bottomOffset={Platform.OS === 'android' ? 84 : 94}
-				visible={isFabVisible}
-			/>
+
 		</SafeAreaView>
 	)
 }
 
 const styles = createCompactStyles({
-	container: { flex: 1, backgroundColor: brand.colors.canvas },
-	scrollContent: { paddingHorizontal: 20, paddingTop: 12, paddingBottom: 112 },
+	container: { flex: 1, backgroundColor: colors.canvas },
+	scrollContent: {
+		...workspaceContent
+	},
 	header: { marginBottom: 20 },
 	headerRow: {
 		flexDirection: 'row',
@@ -543,17 +539,17 @@ const styles = createCompactStyles({
 	headerCopy: {
 		flex: 1
 	},
-	headerTitle: { color: brand.colors.ink, fontSize: 22, fontWeight: '900', marginBottom: 4, letterSpacing: -0.4 },
-	headerSubtitle: { color: brand.colors.inkSoft, fontSize: 15, lineHeight: 22, maxWidth: '92%' },
+	headerTitle: { ...workspaceHeading, marginBottom: 4 },
+	headerSubtitle: { color: colors.inkSoft, fontSize: 15, lineHeight: 22, maxWidth: '92%' },
 	viewSwitchRow: {
 		flexDirection: 'row',
 		gap: 8,
 		marginBottom: 14,
 		padding: 5,
 		borderRadius: 18,
-		backgroundColor: 'rgba(255,255,255,0.5)',
+		backgroundColor: colors.surface,
 		borderWidth: 1,
-		borderColor: 'rgba(255,255,255,0.8)'
+		borderColor: colors.border
 	},
 	viewChip: {
 		flex: 1,
@@ -566,17 +562,17 @@ const styles = createCompactStyles({
 		paddingVertical: 10
 	},
 	viewChipActive: {
-		backgroundColor: 'white',
-		borderColor: 'rgba(255,255,255,0.96)',
+		backgroundColor: colors.surfaceRaised,
+		borderColor: colors.border,
 		...shadows.soft
 	},
 	viewChipText: {
-		color: brand.colors.inkSoft,
+		color: colors.inkSoft,
 		fontSize: 12,
 		fontWeight: '700'
 	},
 	viewChipTextActive: {
-		color: brand.colors.ink,
+		color: colors.ink,
 		fontWeight: '800'
 	},
 	flowHeroCard: {
@@ -584,7 +580,7 @@ const styles = createCompactStyles({
 		overflow: 'hidden',
 		borderRadius: 28,
 		borderWidth: 1,
-		borderColor: 'white',
+		borderColor: colors.border,
 		padding: 20,
 		marginBottom: 20,
 		...shadows.soft
@@ -596,7 +592,7 @@ const styles = createCompactStyles({
 		width: 150,
 		height: 150,
 		borderRadius: 75,
-		backgroundColor: 'rgba(111,211,176,0.22)'
+		backgroundColor: colors.primarySoft
 	},
 	flowHeroGlowSecondary: {
 		position: 'absolute',
@@ -605,28 +601,13 @@ const styles = createCompactStyles({
 		width: 132,
 		height: 132,
 		borderRadius: 66,
-		backgroundColor: 'rgba(158,215,229,0.18)'
-	},
-	flowHeroEyebrow: {
-		color: brand.colors.inkSoft,
-		fontSize: 11,
-		fontWeight: '800',
-		textTransform: 'uppercase',
-		letterSpacing: 1.2,
-		marginBottom: 8
+		backgroundColor: colors.primarySoft
 	},
 	flowHeroTitle: {
-		color: brand.colors.ink,
-		fontSize: 21,
-		fontWeight: '900',
-		lineHeight: 27,
+		...workspaceHeading,
+		fontSize: 29,
+		lineHeight: 35,
 		marginBottom: 8
-	},
-	flowHeroBody: {
-		color: brand.colors.inkSoft,
-		fontSize: 14,
-		lineHeight: 21,
-		marginBottom: 14
 	},
 	flowSignalRow: {
 		flexDirection: 'row',
@@ -639,14 +620,14 @@ const styles = createCompactStyles({
 		alignItems: 'center',
 		gap: 6,
 		borderRadius: 999,
-		backgroundColor: 'rgba(255,255,255,0.84)',
+		backgroundColor: colors.surface,
 		borderWidth: 1,
-		borderColor: brand.colors.border,
+		borderColor: colors.border,
 		paddingHorizontal: 10,
 		paddingVertical: 7
 	},
 	flowSignalChipText: {
-		color: brand.colors.ink,
+		color: colors.ink,
 		fontSize: 12,
 		fontWeight: '800'
 	},
@@ -657,14 +638,14 @@ const styles = createCompactStyles({
 	flowStatCard: {
 		flex: 1,
 		borderRadius: 18,
-		backgroundColor: 'rgba(255,255,255,0.82)',
+		backgroundColor: colors.surface,
 		borderWidth: 1,
-		borderColor: brand.colors.border,
+		borderColor: colors.border,
 		paddingHorizontal: 10,
 		paddingVertical: 10
 	},
 	flowStatLabel: {
-		color: brand.colors.inkSoft,
+		color: colors.inkSoft,
 		fontSize: 10,
 		fontWeight: '800',
 		textTransform: 'uppercase',
@@ -672,13 +653,13 @@ const styles = createCompactStyles({
 		marginBottom: 4
 	},
 	flowStatValue: {
-		color: brand.colors.ink,
+		color: colors.ink,
 		fontSize: 20,
 		fontWeight: '900',
 		marginBottom: 2
 	},
 	flowStatFoot: {
-		color: brand.colors.primary,
+		color: colors.primary,
 		fontSize: 11,
 		fontWeight: '700',
 		lineHeight: 14
@@ -691,9 +672,9 @@ const styles = createCompactStyles({
 	flowHeroPrimaryAction: {
 		flex: 0.58,
 		borderRadius: 14,
-		backgroundColor: brand.colors.primarySoft,
+		backgroundColor: colors.primarySoft,
 		borderWidth: 1,
-		borderColor: brand.colors.border,
+		borderColor: colors.border,
 		paddingVertical: 12,
 		alignItems: 'center',
 		justifyContent: 'center',
@@ -703,9 +684,9 @@ const styles = createCompactStyles({
 	flowHeroSecondaryAction: {
 		flex: 0.42,
 		borderRadius: 14,
-		backgroundColor: 'rgba(255,255,255,0.88)',
+		backgroundColor: colors.surface,
 		borderWidth: 1,
-		borderColor: brand.colors.border,
+		borderColor: colors.border,
 		paddingVertical: 12,
 		alignItems: 'center',
 		justifyContent: 'center',
@@ -713,17 +694,17 @@ const styles = createCompactStyles({
 		gap: 6
 	},
 	flowHeroPrimaryActionText: {
-		color: brand.colors.ink,
+		color: colors.ink,
 		fontSize: 12,
 		fontWeight: '800'
 	},
 	flowHeroSecondaryActionText: {
-		color: brand.colors.ink,
+		color: colors.ink,
 		fontSize: 12,
 		fontWeight: '800'
 	},
 	sectionEyebrow: {
-		color: brand.colors.inkSoft,
+		color: colors.inkSoft,
 		fontSize: 11,
 		fontWeight: '800',
 		textTransform: 'uppercase',
@@ -749,48 +730,48 @@ const styles = createCompactStyles({
 	trackChip: {
 		borderRadius: 999,
 		borderWidth: 1,
-		borderColor: brand.colors.border,
-		backgroundColor: 'rgba(255,255,255,0.75)',
+		borderColor: colors.border,
+		backgroundColor: colors.surface,
 		paddingHorizontal: 14,
 		paddingVertical: 8
 	},
 	trackChipActive: {
-		backgroundColor: brand.colors.primary,
+		backgroundColor: colors.primary,
 		borderColor: 'transparent'
 	},
 	trackChipText: {
-		color: brand.colors.inkSoft,
+		color: colors.inkSoft,
 		fontSize: 13,
 		fontWeight: '700'
 	},
 	trackChipTextActive: {
-		color: brand.colors.ink
+		color: colors.onPrimary
 	},
 	trackContextCard: {
 		marginTop: 12,
 		borderRadius: 20,
 		borderWidth: 1,
-		borderColor: 'white',
-		backgroundColor: 'rgba(255,255,255,0.66)',
+		borderColor: colors.border,
+		backgroundColor: colors.surface,
 		padding: 16,
 		...shadows.soft
 	},
-	trackContextTitle: { color: brand.colors.ink, fontSize: 15, fontWeight: '800', marginBottom: 6 },
-	trackContextBody: { color: brand.colors.inkSoft, fontSize: 13, lineHeight: 20, marginBottom: 12 },
+	trackContextTitle: { color: colors.ink, fontSize: 15, fontWeight: '800', marginBottom: 6 },
+	trackContextBody: { color: colors.inkSoft, fontSize: 13, lineHeight: 20, marginBottom: 12 },
 	trackQuickStats: {
 		gap: 8,
 		marginBottom: 12
 	},
 	trackQuickStat: {
 		borderRadius: 16,
-		backgroundColor: 'rgba(255,255,255,0.76)',
+		backgroundColor: colors.surface,
 		borderWidth: 1,
-		borderColor: brand.colors.border,
+		borderColor: colors.border,
 		paddingHorizontal: 12,
 		paddingVertical: 10
 	},
 	trackQuickStatLabel: {
-		color: brand.colors.inkSoft,
+		color: colors.inkSoft,
 		fontSize: 10,
 		fontWeight: '800',
 		textTransform: 'uppercase',
@@ -798,41 +779,41 @@ const styles = createCompactStyles({
 		marginBottom: 4
 	},
 	trackQuickStatValue: {
-		color: brand.colors.ink,
+		color: colors.ink,
 		fontSize: 13,
 		fontWeight: '800'
 	},
 	trackContextButton: {
 		alignSelf: 'flex-start',
 		borderRadius: 999,
-		backgroundColor: brand.colors.primarySoft,
+		backgroundColor: colors.primarySoft,
 		borderWidth: 1,
-		borderColor: brand.colors.border,
+		borderColor: colors.border,
 		paddingHorizontal: 12,
 		paddingVertical: 9,
 		flexDirection: 'row',
 		alignItems: 'center',
 		gap: 6
 	},
-	trackContextButtonText: { color: brand.colors.ink, fontSize: 12, fontWeight: '800' },
+	trackContextButtonText: { color: colors.ink, fontSize: 12, fontWeight: '800' },
 	blueprintCard: {
 		position: 'relative',
 		overflow: 'hidden',
 		borderRadius: 24,
 		borderWidth: 1,
-		borderColor: 'white',
+		borderColor: colors.border,
 		padding: 18,
 		...shadows.soft
 	},
 	blueprintTitle: {
-		color: brand.colors.ink,
+		color: colors.ink,
 		fontSize: 18,
 		fontWeight: '900',
 		lineHeight: 24,
 		marginBottom: 6
 	},
 	blueprintBody: {
-		color: brand.colors.inkSoft,
+		color: colors.inkSoft,
 		fontSize: 13,
 		lineHeight: 20,
 		marginBottom: 14,
@@ -846,9 +827,9 @@ const styles = createCompactStyles({
 		alignItems: 'center',
 		gap: 10,
 		borderRadius: 18,
-		backgroundColor: 'rgba(255,255,255,0.76)',
+		backgroundColor: colors.surface,
 		borderWidth: 1,
-		borderColor: brand.colors.border,
+		borderColor: colors.border,
 		paddingHorizontal: 12,
 		paddingVertical: 10
 	},
@@ -856,18 +837,18 @@ const styles = createCompactStyles({
 		width: 28,
 		height: 28,
 		borderRadius: 14,
-		backgroundColor: brand.colors.primarySoft,
+		backgroundColor: colors.primarySoft,
 		alignItems: 'center',
 		justifyContent: 'center'
 	},
 	blueprintStepIndex: {
-		color: brand.colors.ink,
+		color: colors.ink,
 		fontSize: 12,
 		fontWeight: '800'
 	},
 	blueprintStepText: {
 		flex: 1,
-		color: brand.colors.ink,
+		color: colors.ink,
 		fontSize: 13,
 		fontWeight: '700'
 	},
@@ -878,34 +859,34 @@ const styles = createCompactStyles({
 		width: 14,
 		height: 14,
 		borderRadius: 7,
-		backgroundColor: brand.colors.border,
+		backgroundColor: colors.border,
 		borderWidth: 3,
-		borderColor: brand.colors.canvas,
+		borderColor: colors.canvas,
 		zIndex: 2
 	},
-	timelineDotActive: { backgroundColor: brand.colors.primary },
+	timelineDotActive: { backgroundColor: colors.primary },
 	timelineLine: {
 		width: 2,
 		flex: 1,
-		backgroundColor: brand.colors.border,
+		backgroundColor: colors.border,
 		marginTop: -6,
 		marginBottom: -6,
 		zIndex: 1
 	},
-	timelineTaskDot: { width: 10, height: 10, borderRadius: 5, backgroundColor: brand.colors.surfaceSoft },
-	timelineTaskLine: { width: 2, flex: 1, backgroundColor: 'rgba(34,44,66,0.05)', marginVertical: -2 },
+	timelineTaskDot: { width: 10, height: 10, borderRadius: 5, backgroundColor: colors.surfaceSoft },
+	timelineTaskLine: { width: 2, flex: 1, backgroundColor: colors.surfaceSoft, marginVertical: -2 },
 	routineCard: {
 		flex: 1,
 		position: 'relative',
 		borderRadius: 20,
 		borderWidth: 1,
-		borderColor: 'white',
+		borderColor: colors.border,
 		padding: 18,
 		marginBottom: 16,
 		overflow: 'hidden',
 		...shadows.soft
 	},
-	routineCardActive: { borderColor: 'rgba(45,190,142,0.4)' },
+	routineCardActive: { borderColor: colors.border },
 	routineAccent: {
 		position: 'absolute',
 		left: 0,
@@ -913,11 +894,11 @@ const styles = createCompactStyles({
 		bottom: 16,
 		width: 4,
 		borderRadius: 999,
-		backgroundColor: 'rgba(200,234,217,0.9)',
+		backgroundColor: colors.surfaceSoft,
 		zIndex: 2
 	},
 	routineAccentActive: {
-		backgroundColor: brand.colors.primary
+		backgroundColor: colors.primary
 	},
 	routineTopRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
 	routineIconWrap: {
@@ -926,37 +907,37 @@ const styles = createCompactStyles({
 		borderRadius: 14,
 		alignItems: 'center',
 		justifyContent: 'center',
-		backgroundColor: 'white',
+		backgroundColor: colors.surfaceRaised,
 		marginRight: 10,
 		borderWidth: 1,
-		borderColor: brand.colors.border
+		borderColor: colors.border
 	},
 	routineTextWrap: { flex: 1 },
-	routineTitle: { color: brand.colors.ink, fontSize: 16, fontWeight: '800', marginBottom: 4 },
-	routineTime: { color: brand.colors.primary, fontSize: 13, fontWeight: '700' },
+	routineTitle: { color: colors.ink, fontSize: 16, fontWeight: '800', marginBottom: 4 },
+	routineTime: { color: colors.primary, fontSize: 13, fontWeight: '700' },
 	routineBadge: {
 		borderRadius: 999,
-		backgroundColor: 'rgba(255,255,255,0.76)',
+		backgroundColor: colors.surface,
 		borderWidth: 1,
-		borderColor: brand.colors.border,
+		borderColor: colors.border,
 		paddingHorizontal: 10,
 		paddingVertical: 6,
 		marginRight: 10
 	},
 	routineBadgeActive: {
-		backgroundColor: brand.colors.primarySoft,
+		backgroundColor: colors.primarySoft,
 		borderColor: 'transparent'
 	},
 	routineBadgeText: {
-		color: brand.colors.inkSoft,
+		color: colors.inkSoft,
 		fontSize: 11,
 		fontWeight: '800'
 	},
 	routineBadgeTextActive: {
-		color: brand.colors.ink
+		color: colors.ink
 	},
 	routineBody: {
-		color: brand.colors.inkSoft,
+		color: colors.inkSoft,
 		fontSize: 13,
 		lineHeight: 20,
 		marginTop: 12,
@@ -965,48 +946,48 @@ const styles = createCompactStyles({
 	taskInputSection: {
 		borderRadius: 24,
 		borderWidth: 1,
-		borderColor: 'white',
+		borderColor: colors.border,
 		padding: 20,
 		marginBottom: 16,
 		overflow: 'hidden',
 		...shadows.soft
 	},
 	inputEyebrow: {
-		color: brand.colors.primary,
+		color: colors.primary,
 		fontSize: 11,
 		fontWeight: '800',
 		letterSpacing: 1.2,
 		marginBottom: 6
 	},
 	inputSubtitle: {
-		color: brand.colors.ink,
+		color: colors.ink,
 		fontSize: 13,
 		fontWeight: '700',
 		marginBottom: 12
 	},
 	textInput: {
 		height: 56,
-		backgroundColor: 'rgba(255,255,255,0.7)',
+		backgroundColor: colors.surface,
 		borderRadius: 14,
 		paddingHorizontal: 16,
 		fontSize: 16,
-		color: brand.colors.ink,
+		color: colors.ink,
 		marginBottom: 12,
 		borderWidth: 1,
-		borderColor: 'white'
+		borderColor: colors.border
 	},
 	inputActionRow: { flexDirection: 'row', gap: 10 },
 	addBtn: {
 		flex: 0.34,
-		backgroundColor: 'white',
+		backgroundColor: colors.surfaceRaised,
 		borderRadius: 14,
 		alignItems: 'center',
 		justifyContent: 'center',
 		paddingVertical: 14,
 		borderWidth: 1,
-		borderColor: brand.colors.border
+		borderColor: colors.border
 	},
-	addBtnText: { color: brand.colors.ink, fontSize: 13, fontWeight: '800' },
+	addBtnText: { color: colors.ink, fontSize: 13, fontWeight: '800' },
 	aiBtn: {
 		flex: 0.66,
 		borderRadius: 14,
@@ -1017,12 +998,12 @@ const styles = createCompactStyles({
 		paddingVertical: 14,
 		overflow: 'hidden'
 	},
-	aiBtnText: { color: 'white', fontSize: 15, fontWeight: '800' },
+	aiBtnText: { color: colors.onAction, fontSize: 15, fontWeight: '800' },
 	modeJumpButton: {
 		borderRadius: 12,
 		borderWidth: 1,
-		borderColor: brand.colors.border,
-		backgroundColor: 'rgba(255,255,255,0.72)',
+		borderColor: colors.border,
+		backgroundColor: colors.surface,
 		flexDirection: 'row',
 		alignItems: 'center',
 		justifyContent: 'center',
@@ -1031,15 +1012,15 @@ const styles = createCompactStyles({
 		marginBottom: 16
 	},
 	modeJumpText: {
-		color: brand.colors.ink,
+		color: colors.ink,
 		fontSize: 12,
 		fontWeight: '700'
 	},
 	aiPreviewCard: {
 		borderRadius: 20,
 		borderWidth: 1,
-		borderColor: brand.colors.border,
-		backgroundColor: 'rgba(255,255,255,0.7)',
+		borderColor: colors.border,
+		backgroundColor: colors.surface,
 		padding: 16,
 		marginBottom: 22
 	},
@@ -1050,14 +1031,14 @@ const styles = createCompactStyles({
 		marginBottom: 8
 	},
 	aiPreviewHeaderLeft: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-	aiPreviewTitle: { color: brand.colors.ink, fontSize: 17, fontWeight: '800' },
+	aiPreviewTitle: { color: colors.ink, fontSize: 17, fontWeight: '800' },
 	aiSourceText: {
-		color: brand.colors.primary,
+		color: colors.primary,
 		fontSize: 12,
 		fontWeight: '800'
 	},
 	aiPreviewBody: {
-		color: brand.colors.inkSoft,
+		color: colors.inkSoft,
 		fontSize: 13,
 		lineHeight: 19,
 		marginBottom: 10
@@ -1068,24 +1049,24 @@ const styles = createCompactStyles({
 		width: 22,
 		height: 22,
 		borderRadius: 11,
-		backgroundColor: brand.colors.surfaceSoft,
+		backgroundColor: colors.surfaceSoft,
 		alignItems: 'center',
 		justifyContent: 'center'
 	},
-	aiStepIndex: { color: brand.colors.ink, fontSize: 12, fontWeight: '800' },
-	aiStepText: { flex: 1, color: brand.colors.inkSoft, fontSize: 13, lineHeight: 19 },
+	aiStepIndex: { color: colors.ink, fontSize: 12, fontWeight: '800' },
+	aiStepText: { flex: 1, color: colors.inkSoft, fontSize: 13, lineHeight: 19 },
 	addPlanButton: {
 		borderRadius: 12,
-		backgroundColor: brand.colors.primarySoft,
+		backgroundColor: colors.primarySoft,
 		borderWidth: 1,
-		borderColor: brand.colors.border,
+		borderColor: colors.border,
 		paddingVertical: 12,
 		flexDirection: 'row',
 		alignItems: 'center',
 		justifyContent: 'center',
 		gap: 6
 	},
-	addPlanButtonText: { color: brand.colors.ink, fontSize: 14, fontWeight: '800' },
+	addPlanButtonText: { color: colors.ink, fontSize: 14, fontWeight: '800' },
 	taskItemCard: {
 		flex: 1,
 		flexDirection: 'row',
@@ -1093,13 +1074,13 @@ const styles = createCompactStyles({
 		gap: 10,
 		borderRadius: 16,
 		borderWidth: 1,
-		borderColor: 'white',
+		borderColor: colors.border,
 		padding: 16,
 		marginBottom: 12,
 		overflow: 'hidden'
 	},
 	taskTextCol: { flex: 1 },
-	taskItemTitle: { color: brand.colors.ink, fontSize: 15, fontWeight: '600', marginBottom: 2 },
-	taskItemMeta: { color: brand.colors.inkSoft, fontSize: 13, fontWeight: '700' },
-	emptyTasksText: { color: brand.colors.inkSoft, fontSize: 14, fontStyle: 'italic', paddingLeft: 32 }
-})
+	taskItemTitle: { color: colors.ink, fontSize: 15, fontWeight: '600', marginBottom: 2 },
+	taskItemMeta: { color: colors.inkSoft, fontSize: 13, fontWeight: '700' },
+	emptyTasksText: { color: colors.inkSoft, fontSize: 14, fontStyle: 'italic', paddingLeft: 32 }
+} satisfies Record<string, TextStyle | ViewStyle>)

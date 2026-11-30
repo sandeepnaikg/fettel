@@ -1,7 +1,9 @@
 import React, { useState, useEffect, useRef } from 'react'
 import { Modal, View, Text, StyleSheet, Pressable, Alert } from 'react-native'
 import { Ionicons } from '@expo/vector-icons'
-import { brand, shadows } from '@/constants/brand'
+import { shadows } from '@/constants/brand'
+import { lightColors, workspaceColors, type SharedColors } from '@/constants/workspace-theme'
+import { useAppColors } from '@/components/workspace-appearance'
 import { logEvent } from '@/lib/analytics'
 
 interface EmergencyUnlockModalProps {
@@ -24,6 +26,8 @@ export function EmergencyUnlockModal({
 	onClose,
 	onUnlockConfirmed
 }: EmergencyUnlockModalProps) {
+	const colors = useAppColors()
+	const styles = colors === workspaceColors ? workspaceStyles : lightStyles
 	const [secondsLeft, setSecondsLeft] = useState(60)
 	const [selectedReason, setSelectedReason] = useState<string | null>(null)
 	const timerRef = useRef<ReturnType<typeof setInterval> | null>(null)
@@ -78,7 +82,7 @@ export function EmergencyUnlockModal({
 							<Ionicons name="key-outline" size={24} color="#e67e22" />
 						</View>
 						<Pressable onPress={onClose} style={styles.closeBtn}>
-							<Ionicons name="close" size={20} color={brand.colors.inkSoft} />
+							<Ionicons name="close" size={20} color={colors.inkSoft} />
 						</Pressable>
 					</View>
 
@@ -89,7 +93,7 @@ export function EmergencyUnlockModal({
 
 					{/* Cost Badge */}
 					<View style={styles.costBadge}>
-						<Ionicons name="shield-checkmark" size={16} color={brand.colors.primary} />
+						<Ionicons name="shield-checkmark" size={16} color={colors.primary} />
 						<Text style={styles.costText}>
 							Cost: 1 Recovery Credit ({recoveryCredits} available)
 						</Text>
@@ -117,7 +121,7 @@ export function EmergencyUnlockModal({
 									<Ionicons
 										name={isSelected ? 'radio-button-on' : 'radio-button-off'}
 										size={16}
-										color={isSelected ? brand.colors.primary : brand.colors.inkSoft}
+										color={isSelected ? colors.primary : colors.inkSoft}
 									/>
 									<Text style={[styles.reasonText, isSelected && styles.reasonTextSelected]}>
 										{r}
@@ -136,7 +140,7 @@ export function EmergencyUnlockModal({
 						onPress={handleExecuteUnlock}
 						disabled={secondsLeft > 0 || !selectedReason}
 					>
-						<Ionicons name="lock-open-outline" size={18} color={brand.colors.ink} />
+						<Ionicons name="lock-open-outline" size={18} color={colors.ink} />
 						<Text style={styles.confirmBtnText}>
 							{secondsLeft > 0 ? `Wait ${secondsLeft}s to Unlock` : 'Confirm Emergency Unlock'}
 						</Text>
@@ -151,14 +155,14 @@ export function EmergencyUnlockModal({
 	)
 }
 
-const styles = StyleSheet.create({
+const makeStyles = (colors: SharedColors) => StyleSheet.create({
 	backdrop: {
 		flex: 1,
 		backgroundColor: 'rgba(0,0,0,0.65)',
 		justifyContent: 'flex-end'
 	},
 	card: {
-		backgroundColor: brand.colors.surface,
+		backgroundColor: colors.surface,
 		borderTopLeftRadius: 30,
 		borderTopRightRadius: 30,
 		padding: 24,
@@ -184,20 +188,20 @@ const styles = StyleSheet.create({
 	title: {
 		fontSize: 20,
 		fontWeight: '900',
-		color: brand.colors.ink,
+		color: colors.ink,
 		marginBottom: 4
 	},
 	subtitle: {
 		fontSize: 13,
 		lineHeight: 18,
-		color: brand.colors.inkSoft,
+		color: colors.inkSoft,
 		marginBottom: 14
 	},
 	costBadge: {
 		flexDirection: 'row',
 		alignItems: 'center',
 		gap: 6,
-		backgroundColor: brand.colors.surfaceSoft,
+		backgroundColor: colors.surfaceSoft,
 		paddingHorizontal: 12,
 		paddingVertical: 8,
 		borderRadius: 12,
@@ -206,13 +210,13 @@ const styles = StyleSheet.create({
 	costText: {
 		fontSize: 12,
 		fontWeight: '800',
-		color: brand.colors.ink
+		color: colors.ink
 	},
 	timerBox: {
-		backgroundColor: brand.colors.canvas,
+		backgroundColor: colors.canvas,
 		borderRadius: 18,
 		borderWidth: 1,
-		borderColor: brand.colors.border,
+		borderColor: colors.border,
 		alignItems: 'center',
 		justifyContent: 'center',
 		paddingVertical: 16,
@@ -222,20 +226,20 @@ const styles = StyleSheet.create({
 		fontSize: 34,
 		fontWeight: '900',
 		fontFamily: 'monospace',
-		color: brand.colors.ink,
+		color: colors.ink,
 		letterSpacing: 2
 	},
 	timerSub: {
 		fontSize: 11,
 		fontWeight: '800',
-		color: brand.colors.inkSoft,
+		color: colors.inkSoft,
 		marginTop: 4,
 		letterSpacing: 0.8
 	},
 	reasonLabel: {
 		fontSize: 13,
 		fontWeight: '800',
-		color: brand.colors.ink,
+		color: colors.ink,
 		marginBottom: 8
 	},
 	reasonsList: {
@@ -249,21 +253,21 @@ const styles = StyleSheet.create({
 		paddingVertical: 10,
 		paddingHorizontal: 14,
 		borderRadius: 12,
-		backgroundColor: brand.colors.canvas,
+		backgroundColor: colors.canvas,
 		borderWidth: 1,
-		borderColor: brand.colors.border
+		borderColor: colors.border
 	},
 	reasonOptionSelected: {
-		backgroundColor: brand.colors.surfaceSoft,
-		borderColor: brand.colors.primary
+		backgroundColor: colors.surfaceSoft,
+		borderColor: colors.primary
 	},
 	reasonText: {
 		fontSize: 13,
-		color: brand.colors.inkSoft,
+		color: colors.inkSoft,
 		flex: 1
 	},
 	reasonTextSelected: {
-		color: brand.colors.ink,
+		color: colors.ink,
 		fontWeight: '700'
 	},
 	confirmBtn: {
@@ -291,7 +295,10 @@ const styles = StyleSheet.create({
 	cancelBtnText: {
 		fontSize: 13,
 		fontWeight: '700',
-		color: brand.colors.inkSoft
+		color: colors.inkSoft
 	}
 })
 
+
+const lightStyles = makeStyles(lightColors)
+const workspaceStyles = makeStyles(workspaceColors)

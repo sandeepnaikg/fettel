@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react'
+import React, { useCallback, useEffect, useState } from 'react'
 import { createCompactStyles } from '@/constants/compact'
 import {
 	View,
@@ -9,17 +9,20 @@ import {
 	ScrollView,
 	Alert,
 	Animated,
-	ActivityIndicator
+	ActivityIndicator,
+	Platform,
+	type TextStyle,
+	type ViewStyle
 } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
 import { router, useLocalSearchParams } from 'expo-router'
 import { Ionicons } from '@expo/vector-icons'
 
-import { brand, shadows } from '@/constants/brand'
+import { workspaceColors as colors, workspaceHeading, workspaceShadows as shadows } from '@/constants/workspace-theme'
 import { getAppBrandVisual } from '@/constants/app-brand'
 import { generateAIBreakdown, type BreakdownSource } from '@/lib/ai-breakdown'
 import { useAppContext } from '../context/AppContext'
-import { OnboardingBackground } from '@/components/onboarding-background'
+import { WorkspaceAppearance, WorkspaceBackdrop } from '@/components/workspace-appearance'
 import { HeaderNavButton } from '@/components/header-nav-button'
 
 const PRIORITIES = ['Low Priority', 'Medium Priority', 'High Priority'] as const
@@ -36,6 +39,13 @@ export default function ModalScreen() {
 				: undefined
 	const existingTask = editId ? tasks.find((t) => t.id === editId) : null
 	const isEditing = Boolean(existingTask)
+	const dueDate = typeof params.dueDate === 'string' ? params.dueDate : undefined
+	const scheduledTime = typeof params.scheduledTime === 'string' ? params.scheduledTime : undefined
+	const scheduledDate = dueDate ? new Date(`${dueDate}T12:00:00`) : undefined
+	const scheduledDay = scheduledDate && Number.isFinite(scheduledDate.getTime())
+		? scheduledDate.toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' })
+		: ''
+	const scheduleLabel = [scheduledDay, scheduledTime].filter(Boolean).join(' · ')
 
 	const [taskName, setTaskName] = useState(existingTask?.title ?? '')
 	const [useAIBreakdown, setUseAIBreakdown] = useState(
@@ -52,10 +62,10 @@ export default function ModalScreen() {
 	const [aiBreakdownNote, setAiBreakdownNote] = useState(existingTask?.notes ?? '')
 	const [isGeneratingBreakdown, setIsGeneratingBreakdown] = useState(false)
 
-	const fadeAnim = useRef(new Animated.Value(0)).current
+	const [fadeAnim] = useState(() => new Animated.Value(0))
 
 	useEffect(() => {
-		Animated.timing(fadeAnim, { toValue: 1, duration: 300, useNativeDriver: true }).start()
+		Animated.timing(fadeAnim, { toValue: 1, duration: 300, useNativeDriver: Platform.OS !== 'web' }).start()
 	}, [fadeAnim])
 
 	const clearBreakdownPreview = () => {
@@ -124,12 +134,14 @@ export default function ModalScreen() {
 			addTask(trimmedTitle, priority, duration, {
 				breakdownSteps: useAIBreakdown ? steps : undefined,
 				notes: useAIBreakdown ? note || 'Generated with AI task breakdown helper.' : undefined,
+				dueDate: scheduledDay ? dueDate : undefined,
+				scheduledTime,
 				source
 			})
 		}
 
 		if (router.canGoBack()) router.back()
-		else router.replace('/(tabs)')
+		else router.replace('/dashboard')
 	}
 
 	const handleDelete = () => {
@@ -142,7 +154,7 @@ export default function ModalScreen() {
 				onPress: () => {
 					deleteTask(editId)
 					if (router.canGoBack()) router.back()
-					else router.replace('/(tabs)')
+					else router.replace('/dashboard')
 				}
 			}
 		])
@@ -150,17 +162,19 @@ export default function ModalScreen() {
 
 	return (
 		<SafeAreaView style={styles.container}>
-			<OnboardingBackground />
+			<WorkspaceBackdrop />
 			<View style={styles.header}>
 				<View style={styles.titleWrap}>
-					<Text style={styles.headerTitle}>{isEditing ? 'Edit task' : 'New focus block'}</Text>
+					<Text accessibilityRole="header" style={styles.headerTitle}>{isEditing ? 'Edit task' : 'New focus block'}</Text>
 					<Text style={styles.headerSubtitle}>
 						{isEditing
 							? 'Update the details for this task.'
-							: 'Create one clear task and give it a clean window of time.'}
+							: scheduleLabel || 'Choose a task and how long to spend on it.'}
 					</Text>
 				</View>
-				<HeaderNavButton icon="close" fallbackHref="/(tabs)" />
+				<WorkspaceAppearance.Provider value={true}>
+					<HeaderNavButton icon="close" fallbackHref="/dashboard" />
+				</WorkspaceAppearance.Provider>
 			</View>
 
 			<Animated.View style={{ flex: 1, opacity: fadeAnim }}>
@@ -173,7 +187,7 @@ export default function ModalScreen() {
 					<TextInput
 						style={styles.textInput}
 						placeholder="Finish API integration, review notes, plan tomorrow..."
-						placeholderTextColor={brand.colors.inkSoft}
+						placeholderTextColor={colors.inkSoft}
 						value={taskName}
 						onChangeText={handleTaskNameChange}
 						autoFocus
@@ -183,11 +197,11 @@ export default function ModalScreen() {
 
 					<View style={styles.card}>
 						<View style={styles.cardHeader}>
-							<Ionicons name="sparkles-outline" size={18} color={brand.colors.primary} />
+							<Ionicons name="sparkles-outline" size={18} color={colors.primary} />
 							<Text style={styles.cardTitle}>Step-by-step help</Text>
 							<Switch
-								trackColor={{ false: brand.colors.surfaceSoft, true: brand.colors.primary }}
-								thumbColor={brand.colors.surface}
+								trackColor={{ false: colors.surfaceSoft, true: colors.primary }}
+								thumbColor={colors.ink}
 								onValueChange={(nextEnabled) => {
 									setUseAIBreakdown(nextEnabled)
 									if (!nextEnabled) clearBreakdownPreview()
@@ -204,7 +218,7 @@ export default function ModalScreen() {
 						<View style={styles.card}>
 							<View style={styles.cardHeader}>
 								<View style={styles.cardHeaderSimple}>
-									<Ionicons name="flash-outline" size={18} color={brand.colors.primary} />
+									<Ionicons name="flash-outline" size={18} color={colors.primary} />
 									<Text style={styles.cardTitle}>AI breakdown preview</Text>
 								</View>
 								<Pressable
@@ -220,10 +234,10 @@ export default function ModalScreen() {
 									disabled={isGeneratingBreakdown || taskName.trim().length === 0}
 								>
 									{isGeneratingBreakdown ? (
-										<ActivityIndicator size="small" color={brand.colors.ink} />
+										<ActivityIndicator size="small" color={colors.ink} />
 									) : (
 										<>
-											<Ionicons name="sparkles" size={14} color={brand.colors.ink} />
+											<Ionicons name="sparkles" size={14} color={colors.ink} />
 											<Text style={styles.generateButtonText}>
 												{aiBreakdownPreview.length > 0 ? 'Regenerate' : 'Generate'}
 											</Text>
@@ -262,7 +276,7 @@ export default function ModalScreen() {
 
 					<View style={styles.card}>
 						<View style={styles.cardHeaderSimple}>
-							<Ionicons name="flag-outline" size={18} color={brand.colors.primary} />
+							<Ionicons name="flag-outline" size={18} color={colors.primary} />
 							<Text style={styles.cardTitle}>Priority</Text>
 						</View>
 						<View style={styles.chipRow}>
@@ -285,7 +299,7 @@ export default function ModalScreen() {
 
 					<View style={styles.card}>
 						<View style={styles.cardHeaderSimple}>
-							<Ionicons name="timer-outline" size={18} color={brand.colors.primary} />
+							<Ionicons name="timer-outline" size={18} color={colors.primary} />
 							<Text style={styles.cardTitle}>Session length</Text>
 						</View>
 						<View style={styles.chipRow}>
@@ -310,12 +324,12 @@ export default function ModalScreen() {
 						<View style={styles.card}>
 							<View style={styles.cardHeader}>
 								<View style={styles.cardHeaderSimple}>
-									<Ionicons name="shield-checkmark-outline" size={18} color={brand.colors.primary} />
+									<Ionicons name="shield-checkmark-outline" size={18} color={colors.primary} />
 									<Text style={styles.cardTitle}>Focus shield</Text>
 								</View>
 								<Switch
-									trackColor={{ false: brand.colors.surfaceSoft, true: brand.colors.primary }}
-									thumbColor={brand.colors.surface}
+									trackColor={{ false: colors.surfaceSoft, true: colors.primary }}
+									thumbColor={colors.ink}
 									onValueChange={setNuclearMode}
 									value={nuclearMode}
 								/>
@@ -333,7 +347,7 @@ export default function ModalScreen() {
 												key={app.id}
 												style={[
 													styles.appBadge,
-													{ backgroundColor: appVisual.iconBackground },
+													{ borderColor: appVisual.progressColor },
 													app.locked && styles.appBadgeActive
 												]}
 												onPress={() => toggleAppLock(app.id)}
@@ -341,7 +355,7 @@ export default function ModalScreen() {
 												<Ionicons
 													name={app.icon as React.ComponentProps<typeof Ionicons>['name']}
 													size={14}
-													color={appVisual.iconColor}
+													color={appVisual.progressColor}
 												/>
 												<Text style={[styles.appBadgeText, app.locked && styles.appBadgeTextActive]}>
 													{app.name}
@@ -359,7 +373,7 @@ export default function ModalScreen() {
 			<View style={styles.bottomSection}>
 				{isEditing && (
 					<Pressable style={styles.deleteButton} onPress={handleDelete}>
-						<Ionicons name="trash-outline" size={18} color="#c0392b" />
+						<Ionicons name="trash-outline" size={18} color={colors.danger} />
 						<Text style={styles.deleteButtonText}>Delete task</Text>
 					</Pressable>
 				)}
@@ -381,8 +395,11 @@ export default function ModalScreen() {
 }
 
 const styles = createCompactStyles({
-	container: { flex: 1, backgroundColor: brand.colors.canvas },
+	container: { flex: 1, backgroundColor: colors.canvas },
 	header: {
+		width: '100%',
+		maxWidth: 720,
+		alignSelf: 'center',
 		flexDirection: 'row',
 		justifyContent: 'space-between',
 		alignItems: 'flex-start',
@@ -391,12 +408,12 @@ const styles = createCompactStyles({
 		marginBottom: 20
 	},
 	titleWrap: { flex: 1, paddingRight: 16 },
-	headerTitle: { color: brand.colors.ink, fontSize: 22, fontWeight: '900', marginBottom: 4 },
-	headerSubtitle: { color: brand.colors.inkSoft, fontSize: 15, lineHeight: 22 },
+	headerTitle: { ...workspaceHeading, fontSize: 29, lineHeight: 35, marginBottom: 4 },
+	headerSubtitle: { color: colors.inkSoft, fontSize: 15, lineHeight: 22 },
 	formContainer: { flex: 1 },
-	formContent: { paddingHorizontal: 16, paddingBottom: 24 },
+	formContent: { width: '100%', maxWidth: 720, alignSelf: 'center', paddingHorizontal: 16, paddingBottom: 24 },
 	label: {
-		color: brand.colors.inkSoft,
+		color: colors.inkSoft,
 		fontSize: 12,
 		fontWeight: '700',
 		textTransform: 'uppercase',
@@ -406,22 +423,22 @@ const styles = createCompactStyles({
 	textInput: {
 		minHeight: 64,
 		borderRadius: 18,
-		backgroundColor: brand.colors.surface,
+		backgroundColor: colors.surface,
 		borderWidth: 1,
-		borderColor: brand.colors.border,
+		borderColor: colors.border,
 		paddingHorizontal: 18,
 		paddingVertical: 14,
-		color: brand.colors.ink,
+		color: colors.ink,
 		fontSize: 16,
 		fontWeight: '600',
 		marginBottom: 16,
 		textAlignVertical: 'top'
 	},
 	card: {
-		backgroundColor: brand.colors.surface,
+		backgroundColor: colors.surface,
 		borderRadius: 20,
 		borderWidth: 1,
-		borderColor: brand.colors.border,
+		borderColor: colors.border,
 		padding: 16,
 		marginBottom: 12,
 		...shadows.soft
@@ -434,17 +451,17 @@ const styles = createCompactStyles({
 		gap: 10
 	},
 	cardHeaderSimple: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-	cardTitle: { color: brand.colors.ink, fontSize: 17, fontWeight: '800' },
-	cardBody: { color: brand.colors.inkSoft, fontSize: 14, lineHeight: 21 },
+	cardTitle: { color: colors.ink, fontSize: 17, fontWeight: '800' },
+	cardBody: { color: colors.inkSoft, fontSize: 14, lineHeight: 21 },
 	generateButton: {
 		flexDirection: 'row',
 		alignItems: 'center',
 		justifyContent: 'center',
 		gap: 6,
 		borderRadius: 12,
-		backgroundColor: brand.colors.surfaceSoft,
+		backgroundColor: colors.surfaceSoft,
 		borderWidth: 1,
-		borderColor: brand.colors.border,
+		borderColor: colors.border,
 		paddingHorizontal: 12,
 		paddingVertical: 8,
 		minWidth: 110
@@ -453,7 +470,7 @@ const styles = createCompactStyles({
 		opacity: 0.6
 	},
 	generateButtonText: {
-		color: brand.colors.ink,
+		color: colors.ink,
 		fontSize: 12,
 		fontWeight: '800'
 	},
@@ -461,35 +478,35 @@ const styles = createCompactStyles({
 	choiceChip: {
 		minWidth: 86,
 		borderRadius: 14,
-		backgroundColor: brand.colors.surfaceSoft,
+		backgroundColor: colors.surfaceSoft,
 		paddingHorizontal: 14,
 		paddingVertical: 11,
 		alignItems: 'center',
 		justifyContent: 'center'
 	},
-	choiceChipActive: { backgroundColor: brand.colors.primarySoft },
-	choiceChipText: { color: brand.colors.inkSoft, fontSize: 13, fontWeight: '700' },
-	choiceChipTextActive: { color: brand.colors.ink },
+	choiceChipActive: { backgroundColor: colors.primarySoft },
+	choiceChipText: { color: colors.inkSoft, fontSize: 13, fontWeight: '700' },
+	choiceChipTextActive: { color: colors.ink },
 	appGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 14 },
 	appBadge: {
 		flexDirection: 'row',
 		alignItems: 'center',
 		gap: 6,
 		borderRadius: 14,
-		backgroundColor: brand.colors.surfaceSoft,
+		backgroundColor: colors.surfaceSoft,
 		paddingHorizontal: 12,
 		paddingVertical: 8
 	},
-	appBadgeActive: { borderWidth: 1, borderColor: 'rgba(17,17,17,0.15)' },
-	appBadgeText: { color: brand.colors.inkSoft, fontSize: 12, fontWeight: '700' },
-	appBadgeTextActive: { color: brand.colors.ink },
+	appBadgeActive: { backgroundColor: colors.primarySoft },
+	appBadgeText: { color: colors.inkSoft, fontSize: 12, fontWeight: '700' },
+	appBadgeTextActive: { color: colors.ink },
 	breakdownList: {
 		marginTop: 10,
 		gap: 8
 	},
 	breakdownMeta: {
 		marginTop: 8,
-		color: brand.colors.primary,
+		color: colors.primary,
 		fontSize: 12,
 		fontWeight: '700',
 		lineHeight: 18
@@ -503,28 +520,28 @@ const styles = createCompactStyles({
 		width: 22,
 		height: 22,
 		borderRadius: 11,
-		backgroundColor: brand.colors.surfaceSoft,
+		backgroundColor: colors.surfaceSoft,
 		alignItems: 'center',
 		justifyContent: 'center'
 	},
 	breakdownIndexText: {
-		color: brand.colors.ink,
+		color: colors.ink,
 		fontSize: 12,
 		fontWeight: '800'
 	},
 	breakdownStepText: {
 		flex: 1,
-		color: brand.colors.inkSoft,
+		color: colors.inkSoft,
 		fontSize: 13,
 		lineHeight: 19
 	},
 	emptyBreakdownText: {
-		color: brand.colors.inkSoft,
+		color: colors.inkSoft,
 		fontSize: 13,
 		lineHeight: 19,
 		fontStyle: 'italic'
 	},
-	bottomSection: { paddingHorizontal: 16, paddingBottom: 24, paddingTop: 8, gap: 10 },
+	bottomSection: { width: '100%', maxWidth: 720, alignSelf: 'center', paddingHorizontal: 16, paddingBottom: 24, paddingTop: 8, gap: 10 },
 	deleteButton: {
 		flexDirection: 'row',
 		alignItems: 'center',
@@ -532,19 +549,19 @@ const styles = createCompactStyles({
 		gap: 8,
 		borderRadius: 16,
 		borderWidth: 1,
-		borderColor: '#e8caca',
-		backgroundColor: '#fff6f6',
+		borderColor: colors.border,
+		backgroundColor: colors.dangerSurface,
 		paddingVertical: 14
 	},
-	deleteButtonText: { color: '#c0392b', fontSize: 15, fontWeight: '700' },
+	deleteButtonText: { color: colors.danger, fontSize: 15, fontWeight: '700' },
 	createButton: {
 		borderRadius: 20,
-		backgroundColor: brand.colors.primary,
+		backgroundColor: colors.action,
 		paddingVertical: 18,
 		alignItems: 'center',
 		justifyContent: 'center',
 		...shadows.soft
 	},
 	createButtonDisabled: { opacity: 0.45 },
-	createButtonText: { color: brand.colors.ink, fontSize: 16, fontWeight: '800' }
-})
+	createButtonText: { color: colors.onAction, fontSize: 16, fontWeight: '800' }
+} satisfies Record<string, TextStyle | ViewStyle>)
