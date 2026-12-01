@@ -13,7 +13,8 @@ export function addTaraExchange(chat: TaraConversation | undefined, question: Ta
   }
 }
 
-const key = (accountId: string | number) => `tara-conversations-v1:${accountId}`
+const keyPrefix = 'tara-conversations-v1:'
+const key = (accountId: string | number) => `${keyPrefix}${accountId}`
 
 export async function loadTaraHistory(accountId: string | number): Promise<TaraConversation[]> {
   try {
@@ -31,3 +32,9 @@ export function writeTaraHistory(accountId: string | number, conversations: Tara
 }
 
 export const deleteTaraHistory = (accountId: string | number) => AsyncStorage.removeItem(key(accountId))
+
+export async function deleteAllLocalTaraHistory() {
+  const stored = await AsyncStorage.getAllKeys()
+  const histories = stored.filter((item) => item.startsWith(keyPrefix))
+  if (histories.length) await AsyncStorage.multiRemove(histories)
+}

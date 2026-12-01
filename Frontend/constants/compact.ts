@@ -1,4 +1,6 @@
-import { Platform, StyleSheet } from 'react-native';
+import { Platform, StyleSheet, type ImageStyle, type TextStyle, type ViewStyle } from 'react-native';
+
+type CompactStyles<T> = { [Name in keyof T]: ViewStyle | TextStyle | ImageStyle };
 
 const ANDROID_SPACING_SCALE = 0.9;
 const ANDROID_FONT_SCALE = 0.92;
@@ -84,7 +86,7 @@ function transformObject(
   return Object.fromEntries(mapped);
 }
 
-export function createCompactStyles<T extends StyleSheet.NamedStyles<T>>(styles: T): T {
+export function createCompactStyles<T extends CompactStyles<T>>(styles: T): T {
   if (Platform.OS !== 'android') {
     return StyleSheet.create(styles);
   }

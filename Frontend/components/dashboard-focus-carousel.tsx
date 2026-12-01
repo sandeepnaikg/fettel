@@ -85,7 +85,7 @@ export function DashboardFocusCarousel({ tasks, onStart }: { tasks: Task[]; onSt
       <Pressable accessibilityRole="button" accessibilityLabel={task ? 'Start focus' : 'Add a task'}
         onPressIn={() => setPlaying(false)} onPress={() => onStart(task)}
         style={({ pressed }) => [styles.action, pressed && styles.dimmed]}>
-        <Ionicons name={task ? 'play' : 'add'} size={18} color={colors.onAction} />
+        <Ionicons name={task ? 'play' : 'add'} size={18} color={colors.primary} />
         <Text style={styles.actionText}>{task ? 'Start focus' : 'Add a task'}</Text>
       </Pressable>
       {count > 1 && (
@@ -111,8 +111,8 @@ const styles = StyleSheet.create({
   heading: { color: colors.primary, fontSize: 13, fontWeight: '700', flex: 1 },
   title: { ...workspaceHeading, fontSize: 30, lineHeight: 36 },
   detail: { color: colors.inkSoft, fontSize: 14, lineHeight: 20, marginTop: 5, marginBottom: 15 },
-  action: { minHeight: 47, borderRadius: 999, backgroundColor: colors.action, justifyContent: 'center', alignItems: 'center', flexDirection: 'row', gap: 8 },
-  actionText: { color: colors.onAction, fontWeight: '800', fontSize: 15 },
+  action: { minHeight: 47, borderRadius: 999, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface, justifyContent: 'center', alignItems: 'center', flexDirection: 'row', gap: 8 },
+  actionText: { color: colors.primary, fontWeight: '800', fontSize: 15 },
   iconButton: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
   pager: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', marginTop: 4 },
   position: { color: colors.inkSoft, minWidth: 43, textAlign: 'center', fontSize: 12 },

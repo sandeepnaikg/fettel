@@ -3,10 +3,11 @@ import { createCompactStyles } from '@/constants/compact';
 import { View, Text, ScrollView, Pressable, Switch, TextInput, Alert, Modal, Platform, Linking, StyleSheet, type TextStyle, type ViewStyle } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
+import { RecordingPresets, requestRecordingPermissionsAsync, setAudioModeAsync, useAudioRecorder, type AudioPlayer } from 'expo-audio';
 import * as Haptics from 'expo-haptics';
 import Svg, { Circle } from 'react-native-svg';
 import { LinearGradient } from 'expo-linear-gradient';
-import { useLocalSearchParams } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
 
 import { workspaceColors as colors, workspaceContent, workspaceGradients, workspaceHeading, workspaceShadows as shadows } from '@/constants/workspace-theme';
 import {
@@ -18,9 +19,10 @@ import {
 import { WorkspaceBackdrop } from '@/components/workspace-appearance';
 import { WorkspaceHeaderActions } from '@/components/workspace-header-actions';
 import { SessionRatingModal } from '@/components/session-rating-modal';
+import { TakeResetShortcut } from '@/components/take-reset-shortcut';
 import { useAppContext } from '../../context/AppContext';
 import { useMarketContext } from '../../context/MarketContext';
-import { buildMathChallenge, configureAudioPlayback, isValidAudioUrl, loadExpoAv, type PlaybackSound } from '@/lib/audio-utils';
+import { buildMathChallenge, configureAudioPlayback, isValidAudioUrl, startAudioPlayback } from '@/lib/audio-utils';
 
 const MODES = {
   focus: { label: 'Focus', minutes: 25, icon: 'sparkles-outline' },
@@ -61,11 +63,13 @@ const MUSIC_PRESETS = [
 
 type ModeKey = keyof typeof MODES;
 type MusicPresetId = (typeof MUSIC_PRESETS)[number]['id'] | 'custom';
+type AudioPlayback = Readonly<{ controller: AbortController; player?: AudioPlayer }>;
 
 const RING_SIZE = Platform.OS === 'android' ? 210 : 250;
 const RING_STROKE = 8;
 const RING_RADIUS = (RING_SIZE - RING_STROKE) / 2;
 const RING_CIRCUMFERENCE = 2 * Math.PI * RING_RADIUS;
+const AUDIO_MODULE_HELP = 'Restart Metro with cache clear (`npx expo start -c`) and reopen the app.';
 
 function formatTimer(seconds: number) {
   const mm = Math.floor(seconds / 60);
@@ -73,8 +77,15 @@ function formatTimer(seconds: number) {
   return `${String(mm).padStart(2, '0')}:${String(ss).padStart(2, '0')}`;
 }
 
+function releasePlayback(ref: React.RefObject<AudioPlayback | null>) {
+  const current = ref.current;
+  ref.current = null;
+  current?.controller.abort();
+  current?.player?.release();
+}
+
 export default function PomodoroTabScreen() {
-  const { start, minutes, subject } = useLocalSearchParams<{ start?: string; minutes?: string; subject?: string }>();
+  const { start, minutes, subject, taskId } = useLocalSearchParams<{ start?: string; minutes?: string; subject?: string; taskId?: string }>();
   const [mode, setMode] = useState<ModeKey>('focus');
   const [revisionLength, setRevisionLength] = useState<number>(MODES.focus.minutes);
   const [revisionSubject, setRevisionSubject] = useState('');
@@ -94,6 +105,7 @@ export default function PomodoroTabScreen() {
   const [musicLoading, setMusicLoading] = useState(false);
   const [showMoodPopup, setShowMoodPopup] = useState(false);
   const [showRatingModal, setShowRatingModal] = useState(false);
+  const [finishedTaskId, setFinishedTaskId] = useState<string | null>(null);
   const [lastSessionDuration, setLastSessionDuration] = useState(25);
   const [pausedSeconds, setPausedSeconds] = useState(0);
   const [showChallengeModal, setShowChallengeModal] = useState(false);
@@ -103,15 +115,19 @@ export default function PomodoroTabScreen() {
   const [challengeInput, setChallengeInput] = useState('');
   const [recordingSlot, setRecordingSlot] = useState<SoundSlot | null>(null);
   const [cueLoadingSlot, setCueLoadingSlot] = useState<SoundSlot | null>(null);
-  const { recordSession, logMood } = useAppContext();
+  const { tasks, recordSession, logMood, completeTask } = useAppContext();
   const { timerAudio, alarmAudio, updateTimerAudio, updateAlarmAudio } = useMarketContext();
 
-  const soundRef = useRef<PlaybackSound | null>(null);
-  const cueSoundRef = useRef<PlaybackSound | null>(null);
+  const soundRef = useRef<AudioPlayback | null>(null);
+  const cueSoundRef = useRef<AudioPlayback | null>(null);
   const activeTrackUrlRef = useRef<string | null>(null);
-  const recordingRef = useRef<any>(null);
+  const recordingBusy = useRef(false);
+  const recordingAudioActive = useRef(false);
+  const recorder = useAudioRecorder(RecordingPresets.HIGH_QUALITY);
   const deadline = useRef<number | null>(null);
+  const linkedTaskId = useRef<string | null>(null);
   const handledStart = useRef<string | undefined>(undefined);
+  const finishedTask = tasks.find((task) => task.id === finishedTaskId);
 
   const modeMinutes = mode === 'focus' ? revisionLength : MODES[mode].minutes;
   const totalSeconds = modeMinutes * 60;
@@ -129,11 +145,9 @@ export default function PomodoroTabScreen() {
     return presets.find((preset) => preset.id === preference.presetId)?.uri ?? '';
   };
 
-  const stopCue = async () => {
-    if (!cueSoundRef.current) return;
-    const current = cueSoundRef.current;
-    cueSoundRef.current = null;
-    await current.unloadAsync();
+  const stopCue = () => {
+    releasePlayback(cueSoundRef);
+    setCueLoadingSlot(null);
   };
 
   const playCue = async (slot: SoundSlot, options?: { preview?: boolean; loop?: boolean }) => {
@@ -145,35 +159,34 @@ export default function PomodoroTabScreen() {
       return;
     }
 
-    const av = await configureAudioPlayback({ shouldDuckAndroid: false });
-    if (!av?.Audio) {
-      Alert.alert(
-        'Audio module not loaded',
-        'Restart Metro with cache clear (`npx expo start -c`) and reopen the app.'
-      );
-      return;
-    }
-
+    stopCue();
+    const playback: AudioPlayback = { controller: new AbortController() };
+    cueSoundRef.current = playback;
+    const { signal } = playback.controller;
     try {
       setCueLoadingSlot(slot);
-      await stopCue();
-      const { sound } = await av.Audio.Sound.createAsync(
-        { uri },
-        {
-          shouldPlay: true,
-          isLooping: options?.loop ?? preference.boostMode,
-          volume: preference.boostMode ? 1 : 0.86,
-        }
-      );
-      cueSoundRef.current = sound;
+      const audio = await configureAudioPlayback({ shouldDuckAndroid: false });
+      if (signal.aborted) return;
+      if (!audio) {
+        stopCue();
+        Alert.alert('Audio module not loaded', AUDIO_MODULE_HELP);
+        return;
+      }
+      const player = audio.createAudioPlayer({ uri });
+      cueSoundRef.current = { ...playback, player };
+      player.loop = options?.loop ?? preference.boostMode;
+      player.volume = preference.boostMode ? 1 : 0.86;
+      await startAudioPlayback(player, signal);
 
-      if (preference.boostMode) {
+      if (!signal.aborted && preference.boostMode) {
         Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning).catch(() => {});
       }
     } catch {
+      if (signal.aborted) return;
+      stopCue();
       Alert.alert('Unable to play sound', 'Try another preset, link, or recording.');
     } finally {
-      setCueLoadingSlot(null);
+      if (cueSoundRef.current?.controller === playback.controller) setCueLoadingSlot(null);
     }
   };
 
@@ -192,6 +205,8 @@ export default function PomodoroTabScreen() {
       const requested = Number(minutes);
       const length = Number.isFinite(requested) && requested > 0 ? Math.min(240, Math.ceil(requested)) : 10;
       handledStart.current = start;
+      linkedTaskId.current = taskId || null;
+      setFinishedTaskId(null);
       setRevisionLength(length);
       setRevisionSubject(subject?.trim() ?? '');
       deadline.current = Date.now() + length * 60_000;
@@ -202,7 +217,7 @@ export default function PomodoroTabScreen() {
       void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
     }, 0);
     return () => clearTimeout(timer);
-  }, [start, minutes, subject]);
+  }, [start, minutes, subject, taskId]);
 
   useEffect(() => {
     if (!isRunning) return;
@@ -219,6 +234,8 @@ export default function PomodoroTabScreen() {
       if (mode === 'focus') {
         recordSession(modeMinutes);
         setLastSessionDuration(modeMinutes);
+        setFinishedTaskId(linkedTaskId.current);
+        linkedTaskId.current = null;
       }
       void playCue('timer', { loop: timerAudio.boostMode }).catch(() => {});
       if (timerAudio.mathUnlockEnabled) openMathGate('complete');
@@ -273,7 +290,7 @@ export default function PomodoroTabScreen() {
 
   const handleOpenDND = () => {
     if (Platform.OS === 'android') {
-      (Linking as any).sendIntent?.('android.settings.ZEN_MODE_SETTINGS')?.catch?.(() => {
+      Linking.sendIntent?.('android.settings.ZEN_MODE_SETTINGS').catch(() => {
         Linking.openSettings().catch(() => {});
       });
     } else {
@@ -283,22 +300,19 @@ export default function PomodoroTabScreen() {
 
   useEffect(() => {
     return () => {
-      if (soundRef.current) {
-        soundRef.current.unloadAsync().catch(() => {});
-      }
-      if (cueSoundRef.current) {
-        cueSoundRef.current.unloadAsync().catch(() => {});
+      releasePlayback(soundRef);
+      releasePlayback(cueSoundRef);
+      if (recordingAudioActive.current) {
+        void setAudioModeAsync({ allowsRecording: false }).catch(() => {});
       }
     };
   }, []);
 
-  const stopMusic = async () => {
-    if (!soundRef.current) return;
-    const current = soundRef.current;
-    soundRef.current = null;
+  const stopMusic = () => {
+    releasePlayback(soundRef);
     activeTrackUrlRef.current = null;
     setIsMusicPlaying(false);
-    await current.unloadAsync();
+    setMusicLoading(false);
   };
 
   const handleChallengeResolve = () => {
@@ -314,7 +328,7 @@ export default function PomodoroTabScreen() {
       setShowMoodPopup(true);
     }
 
-    stopCue().catch(() => {});
+    stopCue();
     setShowChallengeModal(false);
     setChallengeInput('');
   };
@@ -333,56 +347,44 @@ export default function PomodoroTabScreen() {
       Alert.alert('Invalid audio link', 'Add a valid HTTPS audio URL to play custom music.');
       return;
     }
-    const av = await loadExpoAv();
-    if (!av?.Audio) {
-      Alert.alert(
-        'Audio module not loaded',
-        'Restart Metro with cache clear (`npx expo start -c`) and reopen the app.'
-      );
-      return;
-    }
+    const existing = activeTrackUrlRef.current === trackUrl ? soundRef.current : null;
+    if (!existing) stopMusic();
+    const playback: AudioPlayback = existing ?? { controller: new AbortController() };
+    soundRef.current = playback;
+    activeTrackUrlRef.current = trackUrl;
+    const { signal } = playback.controller;
 
     try {
       setMusicLoading(true);
-      await av.Audio.setAudioModeAsync({
-        playsInSilentModeIOS: true,
-        shouldDuckAndroid: true,
-        allowsRecordingIOS: false,
-        staysActiveInBackground: false,
-      });
-
-      if (soundRef.current && activeTrackUrlRef.current === trackUrl) {
-        await soundRef.current.playAsync();
-        setIsMusicPlaying(true);
+      const audio = await configureAudioPlayback({ shouldDuckAndroid: true });
+      if (signal.aborted) return;
+      if (!audio) {
+        stopMusic();
+        Alert.alert('Audio module not loaded', AUDIO_MODULE_HELP);
         return;
       }
-
-      await stopMusic();
-      const { sound } = await av.Audio.Sound.createAsync(
-        { uri: trackUrl },
-        { shouldPlay: true, isLooping: true, volume: 0.88 }
-      );
-      soundRef.current = sound;
-      activeTrackUrlRef.current = trackUrl;
-      setIsMusicPlaying(true);
+      let player = soundRef.current?.player;
+      if (!player) {
+        player = audio.createAudioPlayer({ uri: trackUrl });
+        player.loop = true;
+        player.volume = 0.88;
+        soundRef.current = { ...playback, player };
+      }
+      await startAudioPlayback(player, signal);
+      if (!signal.aborted) setIsMusicPlaying(true);
     } catch {
+      if (signal.aborted) return;
+      stopMusic();
       Alert.alert('Unable to play track', 'Please check the music URL or try another track.');
-      setIsMusicPlaying(false);
     } finally {
-      setMusicLoading(false);
+      if (soundRef.current?.controller === playback.controller) setMusicLoading(false);
     }
   };
-
-  useEffect(() => {
-    if (!musicEnabled) {
-      stopMusic().catch(() => {});
-    }
-  }, [musicEnabled]);
 
   const handleMusicEnabledChange = (nextEnabled: boolean) => {
     setMusicEnabled(nextEnabled);
     if (!nextEnabled) {
-      stopMusic().catch(() => {});
+      stopMusic();
       return;
     }
     if (isRunning || isMusicPlaying) {
@@ -418,23 +420,16 @@ export default function PomodoroTabScreen() {
   };
 
   const handleRecordingToggle = async (slot: SoundSlot) => {
-    const av = await loadExpoAv();
-    if (!av?.Audio?.Recording) {
-      Alert.alert(
-        'Recording unavailable',
-        'Restart Metro with cache clear (`npx expo start -c`) and reopen the app.'
-      );
-      return;
-    }
+    if (recordingBusy.current || (recordingSlot && recordingSlot !== slot)) return;
+    recordingBusy.current = true;
 
-    if (recordingSlot === slot && recordingRef.current) {
+    if (recordingSlot === slot) {
       try {
-        const currentRecording = recordingRef.current;
-        await currentRecording.stopAndUnloadAsync();
-        const uri = currentRecording.getURI() ?? '';
-        recordingRef.current = null;
+        await recorder.stop();
+        const uri = recorder.uri;
         setRecordingSlot(null);
         await configureAudioPlayback({ allowsRecording: false, shouldDuckAndroid: false });
+        recordingAudioActive.current = false;
 
         if (uri) {
           const updater = slot === 'timer' ? updateTimerAudio : updateAlarmAudio;
@@ -447,28 +442,37 @@ export default function PomodoroTabScreen() {
         }
       } catch {
         Alert.alert('Recording failed', 'Please try recording again.');
+      } finally {
+        recordingBusy.current = false;
       }
       return;
     }
 
     try {
-      const permission = await av.Audio.requestPermissionsAsync();
+      const permission = await requestRecordingPermissionsAsync();
       if (!permission.granted) {
         Alert.alert('Permission needed', 'Microphone access is required to record custom audio.');
         return;
       }
 
+      recordingAudioActive.current = true;
       await configureAudioPlayback({ allowsRecording: true, shouldDuckAndroid: false });
-      const { recording } = await av.Audio.Recording.createAsync(av.Audio.RecordingOptionsPresets.HIGH_QUALITY);
-      recordingRef.current = recording;
+      await recorder.prepareToRecordAsync();
+      recorder.record();
       setRecordingSlot(slot);
     } catch {
+      await configureAudioPlayback({ allowsRecording: false, shouldDuckAndroid: false }).catch(() => {});
+      recordingAudioActive.current = false;
       Alert.alert('Recording unavailable', 'Could not start recording right now.');
+    } finally {
+      recordingBusy.current = false;
     }
   };
 
   const handleModeChange = (nextMode: ModeKey) => {
     deadline.current = null;
+    linkedTaskId.current = null;
+    setFinishedTaskId(null);
     setMode(nextMode);
     setIsRunning(false);
     setSecondsLeft((nextMode === 'focus' ? revisionLength : MODES[nextMode].minutes) * 60);
@@ -617,7 +621,7 @@ export default function PomodoroTabScreen() {
         </Pressable>
         <Pressable
           style={styles.musicControlButton}
-          onPress={() => stopMusic().catch(() => {})}>
+          onPress={stopMusic}>
           <Ionicons name="stop-circle-outline" size={18} color={colors.ink} />
           <Text style={styles.musicControlText}>Stop music</Text>
         </Pressable>
@@ -695,7 +699,7 @@ export default function PomodoroTabScreen() {
             <Ionicons name={recordingSlot === 'timer' ? 'stop-circle-outline' : 'mic-outline'} size={18} color={colors.ink} />
             <Text style={styles.musicControlText}>{recordingSlot === 'timer' ? 'Stop recording' : 'Record voice'}</Text>
           </Pressable>
-          <Pressable style={styles.musicControlButton} onPress={() => stopCue().catch(() => {})}>
+          <Pressable style={styles.musicControlButton} onPress={stopCue}>
             <Ionicons name="stop-circle-outline" size={18} color={colors.ink} />
             <Text style={styles.musicControlText}>Stop preview</Text>
           </Pressable>
@@ -776,7 +780,7 @@ export default function PomodoroTabScreen() {
             <Ionicons name={recordingSlot === 'alarm' ? 'stop-circle-outline' : 'mic-outline'} size={18} color={colors.ink} />
             <Text style={styles.musicControlText}>{recordingSlot === 'alarm' ? 'Stop recording' : 'Record voice'}</Text>
           </Pressable>
-          <Pressable style={styles.musicControlButton} onPress={() => stopCue().catch(() => {})}>
+          <Pressable style={styles.musicControlButton} onPress={stopCue}>
             <Ionicons name="stop-circle-outline" size={18} color={colors.ink} />
             <Text style={styles.musicControlText}>Stop preview</Text>
           </Pressable>
@@ -946,7 +950,7 @@ export default function PomodoroTabScreen() {
                     key={mood}
                     style={styles.moodButton}
                     onPress={() => {
-                      stopCue().catch(() => {});
+                      stopCue();
                       logMood(mood);
                       setShowMoodPopup(false);
                       if (mode === 'focus') {
@@ -1060,8 +1064,32 @@ export default function PomodoroTabScreen() {
           </View>
         </View>
 
+        {pomodoroView === 'timer' && finishedTask && (
+          <View style={styles.summaryCard}>
+            <Text accessibilityRole="header" style={styles.summaryLabel}>Focus session finished</Text>
+            <Text style={styles.summaryBody}>{finishedTask.title}</Text>
+            <View style={styles.controlsRow}>
+              {!finishedTask.isCompleted && (
+                <Pressable accessibilityRole="button" style={styles.secondaryButton} onPress={() => completeTask(finishedTask.id)}>
+                  <Text style={styles.secondaryButtonText}>Mark complete</Text>
+                </Pressable>
+              )}
+              <Pressable accessibilityRole="button" style={styles.primaryButton} onPress={() => router.push({
+                pathname: '/flashcards',
+                params: { section: 'review', ...(finishedTask.reviewDeckId ? { deckId: finishedTask.reviewDeckId } : {}) },
+              })}>
+                <Text style={styles.primaryButtonText}>{finishedTask.reviewDeckId ? 'Review this deck' : 'Review due cards'}</Text>
+              </Pressable>
+            </View>
+          </View>
+        )}
+
         {pomodoroView === 'timer' && (
           <>
+            <TakeResetShortcut source="pomodoro" onOpen={() => {
+              if (isRunning) handleTimerToggle();
+              stopMusic();
+            }} />
             <Pressable
               style={styles.quickMusicCard}
               onPress={() => {

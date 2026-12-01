@@ -1,7 +1,7 @@
 import { useRef, useState, type ComponentProps } from 'react'
 import { Modal, Pressable, ScrollView, StyleSheet, Switch, Text, View } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
-import { router, type Href } from 'expo-router'
+import { router, useLocalSearchParams, type Href } from 'expo-router'
 import { Ionicons } from '@expo/vector-icons'
 
 import { HeaderNavButton } from '@/components/header-nav-button'
@@ -39,7 +39,7 @@ const settingsGroups: { title: string; items: SettingLinkItem[] }[] = [
 		title: 'App and support',
 		items: [
 			{ label: 'Permissions', icon: 'shield-checkmark-outline', href: { pathname: '/permissions', params: { from: 'settings' } } },
-			{ label: 'Backup and sync', icon: 'cloud-done-outline', href: '/backup-sync' },
+			{ label: 'Local backup', icon: 'download-outline', href: '/backup-sync' },
 			{ label: 'Background reliability', icon: 'battery-charging-outline', href: '/keep-alive' },
 			{ label: 'What’s new', icon: 'newspaper-outline', href: '/whats-new' },
 			{ label: 'Help centre', icon: 'help-buoy-outline', href: '/help-center' },
@@ -50,7 +50,7 @@ const settingsGroups: { title: string; items: SettingLinkItem[] }[] = [
 
 const confirmations: Record<DataAction, { label: string; title: string; description: string }> = {
 	reset: { label: 'Reset streak', title: 'Reset focus streak?', description: 'Your consecutive focus day count will go back to zero.' },
-	erase: { label: 'Erase local data', title: 'Erase local data?', description: 'This permanently removes your local tasks, flashcards, and study statistics.' },
+	erase: { label: 'Erase local data', title: 'Erase data on this device?', description: 'This removes local notes, flashcards, tasks, focus history and Tara conversations, then signs you out. To request removal of an online account, contact support.' },
 	signout: { label: 'Sign out', title: 'Sign out?', description: 'This clears your local session and returns you to the welcome screen.' }
 }
 
@@ -76,10 +76,11 @@ function SettingRow({ label, icon, onPress, last, danger = false }: {
 }
 
 export default function SettingsScreen() {
+	const { dataAction } = useLocalSearchParams<{ dataAction?: string }>()
 	const { persona, setPersona, logout, globalShieldEnabled, setGlobalShieldEnabled, resetStreak, clearAllLocalData, showTutorial, userProfile, sessionHistory } = useAppContext()
 	const { resetMarketState } = useMarketContext()
 	const completedRevision = sessionHistory.some((entry) => entry.minutes > 0 && entry.sessions > 0)
-	const [selectedAction, setSelectedAction] = useState<DataAction | null>(null)
+	const [selectedAction, setSelectedAction] = useState<DataAction | null>(dataAction === 'erase' ? 'erase' : null)
 	const [guidanceOpen, setGuidanceOpen] = useState(false)
 	const [busy, setBusy] = useState(false)
 	const [notice, setNotice] = useState('')
@@ -100,7 +101,12 @@ export default function SettingsScreen() {
 				await resetStreak()
 				setNotice('Focus streak reset.')
 			} else {
-				await Promise.all([selectedAction === 'erase' ? clearAllLocalData() : logout(), resetMarketState()])
+				if (selectedAction === 'erase') {
+					await clearAllLocalData()
+					await resetMarketState()
+				} else {
+					await logout()
+				}
 				await setStoredOnboardingComplete(false)
 				router.dismissAll()
 				router.replace('/')

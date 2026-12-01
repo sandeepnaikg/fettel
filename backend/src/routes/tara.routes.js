@@ -18,6 +18,9 @@ router.use(requireAuth)
 router.use((req, res, next) => {
   if (!req.auth?.sub) return res.status(401).json({ message: 'Sign in to use Tara.' })
   if (!req.auth.ageBand) return res.status(428).json({ message: 'Sign in again to confirm your date of birth.' })
+  if (getTaraCapabilities().minimumAge === 18 && req.auth.ageBand !== 'adult') {
+    return res.status(403).json({ message: 'Tara online is available to adult testers in this preview.' })
+  }
   if (req.auth.ageBand === '13-15' && (req.path === '/chat' || req.path === '/transcribe')) {
     return res.status(403).json({ message: 'Tara chat and dictation are available from age 16.' })
   }
@@ -78,14 +81,15 @@ router.post('/transcribe', attachmentBody, handle((body, signal) => {
 }))
 
 router.post('/study-pack', attachmentBody, handle((body, signal) => {
-  const { mode, topic, text, attachment } = body ?? {}
+  const { mode, topic, text, attachment, course } = body ?? {}
   if (!['notes', 'schedule', 'recording'].includes(mode) || typeof text !== 'string' || text.length > 48002 ||
     typeof topic !== 'string' || topic.length > 150 || (!text.trim() && !attachment) ||
+    (course !== undefined && course !== 'aqa-gcse-biology') ||
     (attachment && (!allowedAttachment(attachment, mode === 'recording' ? audioTypes : scheduleFiles) ||
       typeof attachment.name !== 'string' || attachment.name.length > 255))) {
     throw invalid('Add supported study material under 10 MB.')
   }
-  return generateStudyMaterial({ mode, topic, text, attachment }, signal)
+  return generateStudyMaterial({ mode, topic, text, attachment, course }, signal)
 }))
 
 module.exports = router

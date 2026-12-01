@@ -48,11 +48,12 @@ export const unstable_settings = {
 }
 
 const onboardingRoutes = new Set(['auth', 'permissions', 'contract', 'manifestation', 'pillars', 'carousel'])
+const guestRoutes = new Set(['revision-challenge'])
 const workspaceRoutes = new Set([
 	'(tabs)', 'modal', 'settings', 'flashcards', 'flashcard-decks', 'planner', 'calendar', 'study-library',
 	'exam-tracker', 'past-paper', 'achievements', 'community', 'accountability', 'wellbeing', 'notes-library',
 	'weekly-report', 'mentor-dashboard', 'content-library', 'paywall', 'referral', 'backup-sync',
-	'keep-alive', 'whats-new', 'help-center', 'privacy-about', 'profile',
+	'keep-alive', 'whats-new', 'help-center', 'privacy-about', 'profile', ...guestRoutes,
 ])
 const launchScreenDuration = 900
 
@@ -74,7 +75,7 @@ function InitialRedirect() {
 
 			if (isLaunch && complete && segment === undefined) {
 				router.replace('/dashboard')
-			} else if (!complete && segment !== undefined && !onboardingRoutes.has(segment)) {
+			} else if (!complete && segment !== undefined && !onboardingRoutes.has(segment) && !guestRoutes.has(segment)) {
 				router.replace('/')
 			}
 		}
@@ -188,6 +189,7 @@ function RootLayoutContent() {
 							<Stack.Screen name="mentor-dashboard" options={{ headerShown: false }} />
 							<Stack.Screen name="content-library" options={{ headerShown: false }} />
 							<Stack.Screen name="study-library" options={{ headerShown: false }} />
+							<Stack.Screen name="revision-challenge" options={{ headerShown: false }} />
 							<Stack.Screen name="referral" options={{ headerShown: false }} />
 							<Stack.Screen name="help-center" options={{ headerShown: false }} />
 
@@ -195,7 +197,7 @@ function RootLayoutContent() {
 							<Stack.Screen name="keep-alive" options={{ headerShown: false }} />
 							<Stack.Screen name="whats-new" options={{ headerShown: false }} />
 						</Stack>
-						<TutorialOverlay visible={tutorialOverlayVisible} onClose={dismissTutorial} />
+						<TutorialOverlay visible={tutorialOverlayVisible && !guestRoutes.has(segment ?? '')} onClose={dismissTutorial} />
 					</View>
 					<StatusBar style={onWorkspace ? 'light' : 'dark'} />
 					{isLaunching && (

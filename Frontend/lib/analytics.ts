@@ -1,4 +1,4 @@
-import { getItemAsync, setItemAsync } from '@/constants/storage'
+import { getItemAsync, setItemAsync, STORAGE_KEY_ANALYTICS } from '@/constants/storage'
 
 export type AnalyticsEventType =
 	| 'session_started'
@@ -13,6 +13,8 @@ export type AnalyticsEventType =
 	| 'task_created'
 	| 'task_completed'
 	| 'flashcard_reviewed'
+	| 'revision_challenge_started'
+	| 'revision_challenge_completed'
 	| 'onboarding_completed'
 	| 'rating_submitted'
 	| 'dnd_guided'
@@ -21,39 +23,35 @@ export interface AnalyticsEvent {
 	id: string
 	type: AnalyticsEventType
 	timestamp: number
-	metadata?: Record<string, any>
+	metadata?: Record<string, unknown>
 }
 
-const STORAGE_KEY_ANALYTICS = 'app_analytics_events'
 const MAX_EVENTS_STORED = 200
+let pendingWrite = Promise.resolve()
 
-export async function logEvent(type: AnalyticsEventType, metadata?: Record<string, any>): Promise<void> {
-	try {
-		const newEvent: AnalyticsEvent = {
-			id: `ev-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-			type,
-			timestamp: Date.now(),
-			metadata
-		}
-
-		if (__DEV__) {
-			console.log(`[Analytics] ${type}`, metadata ?? '')
-		}
-
+export function logEvent(type: AnalyticsEventType, metadata?: Record<string, unknown>): Promise<void> {
+	const timestamp = Date.now()
+	const newEvent: AnalyticsEvent = {
+		id: `ev-${timestamp}-${Math.random().toString(36).slice(2, 6)}`,
+		type,
+		timestamp,
+		metadata,
+	}
+	pendingWrite = pendingWrite.then(async () => {
 		const raw = await getItemAsync(STORAGE_KEY_ANALYTICS)
 		const list: AnalyticsEvent[] = raw ? JSON.parse(raw) : []
-		list.push(newEvent)
-
-		// Keep only last MAX_EVENTS_STORED events locally
-		const trimmed = list.slice(-MAX_EVENTS_STORED)
+		const trimmed = [...list, newEvent].slice(-MAX_EVENTS_STORED)
 		await setItemAsync(STORAGE_KEY_ANALYTICS, JSON.stringify(trimmed))
-	} catch (e) {
-		console.warn('Failed to log analytics event:', e)
-	}
+		if (__DEV__) console.log(`[Analytics] ${type}`, metadata ?? '')
+	}).catch((error) => {
+		console.warn('Failed to log analytics event:', error)
+	})
+	return pendingWrite
 }
 
 export async function getRecentEvents(): Promise<AnalyticsEvent[]> {
 	try {
+		await pendingWrite
 		const raw = await getItemAsync(STORAGE_KEY_ANALYTICS)
 		return raw ? JSON.parse(raw) : []
 	} catch {

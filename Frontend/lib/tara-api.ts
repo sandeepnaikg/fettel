@@ -16,13 +16,25 @@ export type TaraProvider = (typeof taraProviders)[number]['id']
 export type TaraMessage = { role: 'user' | 'assistant'; text: string; provider?: TaraProvider }
 export type TaraAgeBand = '13-15' | '16-17' | 'adult'
 export type TaraSession = { accessToken: string; user: { id: string | number; email: string; ageBand?: TaraAgeBand }; server?: string }
-export type TaraCapabilities = { providers: TaraProvider[]; transcription: boolean; studyPacks: boolean; localPreview?: boolean }
+export type TaraCapabilities = {
+  providers: TaraProvider[]
+  transcription: boolean
+  studyPacks: boolean
+  studyPackProvider?: 'openai' | 'gemini'
+  localPreview?: boolean
+  minimumAge?: 18
+}
 
 const privateHost = /^(localhost|127\.\d+\.\d+\.\d+|10\.\d+\.\d+\.\d+|192\.168\.\d+\.\d+|172\.(1[6-9]|2\d|3[01])\.\d+\.\d+)$/i
+const installablePreview = process.env.EXPO_PUBLIC_TARA_PREVIEW === '1' && !__DEV__
 
 export function getTaraServer() {
-  const explicit = process.env.EXPO_PUBLIC_API_URL?.trim()
-  if (explicit) return explicit.replace(/\/$/, '')
+  const explicit = process.env.EXPO_PUBLIC_API_URL?.trim().replace(/\/+$/, '')
+  const previewHost = explicit?.match(/^https:\/\/([a-z0-9.-]+)(?::\d+)?\/v1$/i)?.[1]
+  if (installablePreview && (!previewHost?.includes('.') || privateHost.test(previewHost))) {
+    throw new TaraApiError('Tara needs a hosted HTTPS API URL for this preview build.', 503)
+  }
+  if (explicit) return explicit
 
   if (__DEV__) {
     const browserHost = Platform.OS === 'web' && typeof window !== 'undefined' ? window.location.hostname : undefined
@@ -83,7 +95,14 @@ export async function authenticateTara(mode: 'signin' | 'signup', email: string,
 
 export const clearTaraSession = () => deleteItemAsync(STORAGE_KEY_TARA_SESSION)
 
-export const fetchTaraCapabilities = (signal: AbortSignal) => callTara<TaraCapabilities>('/tara/providers', { signal })
+export async function fetchTaraCapabilities(signal: AbortSignal) {
+  const capabilities = await callTara<TaraCapabilities>('/tara/providers', { signal })
+  if (installablePreview && (capabilities.minimumAge !== 18 || capabilities.localPreview ||
+    capabilities.providers?.length !== 1 || capabilities.providers[0] !== 'openai')) {
+    throw new TaraApiError('The preview server needs the adult Tara pilot configured.', 503)
+  }
+  return capabilities
+}
 
 export async function startTaraPreviewSession(ageBand: TaraAgeBand, signal: AbortSignal, previous?: TaraSession | null) {
   const server = getTaraServer()
@@ -129,10 +148,21 @@ export async function requestTaraGuidance(text: string) {
   const controller = new AbortController()
   const timer = setTimeout(() => controller.abort(), 30_000)
   try {
-    const available = (await fetchTaraCapabilities(controller.signal)).providers
+    const capabilities = await fetchTaraCapabilities(controller.signal)
+    const available = capabilities.providers
     const provider = available.includes('gemini') ? 'gemini' : available[0]
     if (!provider) throw new Error('Tara has no connected model.')
-    return await askTara(provider, [{ role: 'user', text }], session, controller.signal)
+    const messages: TaraMessage[] = [{ role: 'user', text }]
+    try {
+      return await askTara(provider, messages, session, controller.signal)
+    } catch (issue) {
+      const age = session.user.ageBand
+      if (!capabilities.localPreview || !(issue instanceof TaraApiError) || issue.status !== 401 || !age || age === '13-15') {
+        throw issue
+      }
+      const renewed = await startTaraPreviewSession(age, controller.signal, session)
+      return await askTara(provider, messages, renewed, controller.signal)
+    }
   } finally {
     clearTimeout(timer)
   }

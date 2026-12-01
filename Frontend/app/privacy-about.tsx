@@ -60,23 +60,23 @@ export default function PrivacyAboutScreen() {
 								<Ionicons name="shield-checkmark" size={18} color={colors.primary} />
 								<Text style={styles.badgeText}>LOCAL-FIRST ARCHITECTURE</Text>
 							</View>
-							<Text style={styles.cardHeading}>Zero Unwanted Tracking</Text>
+						<Text style={styles.cardHeading}>Study data on your device</Text>
 							<Text style={styles.bodyText}>
-								Sage Mode is built on a local-first privacy standard. Your study notes, focus durations, and task lists remain encrypted on your device. We do not sell, trade, or share your study patterns with advertisers.
+							Tasks, focus history, saved study notes, and flashcard reviews are stored on this device. You can export a backup to a location you choose. Keep backup files private because they can contain your study material.
 							</Text>
 						</View>
 
 						<View style={styles.card}>
-							<Text style={styles.cardHeading}>Usage Data & Permissions Transparency</Text>
+						<Text style={styles.cardHeading}>Tara and recordings</Text>
 							<Text style={styles.bodyText}>
-								To operate the real-time Focus Shield and block distracting apps, Sage Mode requests system Usage Access and Window Overlay permissions. This diagnostic information is strictly used locally on your device to trigger the shield barrier and calculate Focus Debt recovery. No private app content or messages are ever read or transmitted.
+							When you send a Tara message or choose to process a file or recording online, the request goes to the Sage Mode API and the named AI provider. Check the notice before sending and remove names or other private details from your study material.
 							</Text>
 						</View>
 
 						<View style={styles.card}>
-							<Text style={styles.cardHeading}>Your Rights (GDPR & CCPA Compliant)</Text>
+						<Text style={styles.cardHeading}>Backups and account requests</Text>
 							<Text style={styles.bodyText}>
-								You maintain complete ownership of your data. You can export your entire progress log to JSON or permanently delete your account and all associated cloud checkpoints at any time from the Profile tab.
+							Use Local backup to export or restore study data. Use Erase local data in Settings to clear study data on this device. For requests about an online account or data already sent online, contact support.
 							</Text>
 						</View>
 					</>

@@ -7,8 +7,20 @@ import React, {
   useState,
   type ReactNode,
 } from 'react';
+import { AppState } from 'react-native';
 import type { LearningTrackId } from '@/constants/learning';
-import { cardsFromNotes, type StudyCardDraft } from '@/lib/study-card-drafts';
+import {
+  buildSubjectDeck,
+  getDueFlashcards,
+  isFlashcardDeck,
+  isStoredFlashcard,
+  mergeLegacyFlashcardDecks,
+  normaliseFlashcardLibrary,
+  type Flashcard,
+  type FlashcardDeck,
+  type FlashcardLibrary,
+} from '@/lib/flashcard-library';
+import { cardsFromNotes, samePlannerCardSource, type PlannerCardBatch, type StudyCardDraft } from '@/lib/study-card-drafts';
 import { scheduleReview, type ReviewGrade } from '@/lib/spaced-review';
 import {
   DEFAULT_ALARM_AUDIO,
@@ -19,14 +31,15 @@ import {
   STORAGE_KEY_MARKET_STATE,
   getItemAsync,
   setItemAsync,
-  deleteItemAsync,
 } from '@/constants/storage';
 import {
   cancelNotificationAsync,
   parseAlarmTime,
   scheduleMissionAlarmNotificationAsync,
 } from '@/lib/notifications';
-import { useAppContext } from './AppContext';
+import { useAppContext, type FlashcardDeckItem } from './AppContext';
+
+export type { Flashcard, FlashcardDeck } from '@/lib/flashcard-library';
 
 export type SourceType = 'youtube' | 'pdf' | 'transcript' | 'topic' | 'schedule';
 
@@ -38,22 +51,7 @@ export interface StudyNote {
   createdAt: number;
   updatedAt: number;
   sourceType?: SourceType;
-}
-
-export interface Flashcard {
-  id: string;
-  front: string;
-  back: string;
-  subject?: string;
-  kind?: StudyCardDraft['kind'];
-  trackId?: LearningTrackId;
-  sourceTitle?: string;
-  dueAt: number;
-  intervalDays: number;
-  ease: number;
-  reviews: number;
-  correctReviews: number;
-  lastReviewedAt?: number;
+  plannerSource?: PlannerCardBatch['source'];
 }
 
 export interface ExamPlan {
@@ -101,9 +99,9 @@ export interface WebsiteRule {
   blocked: boolean;
 }
 
-interface MarketState {
+interface MarketState extends FlashcardLibrary {
   studyNotes: StudyNote[];
-  flashcards: Flashcard[];
+  legacyDeckMigrationComplete: boolean;
   examPlans: ExamPlan[];
   mockTests: MockTestResult[];
   blockerProfiles: BlockerProfile[];
@@ -120,7 +118,9 @@ interface MarketState {
 }
 
 interface MarketContextData {
+  isLibraryLoaded: boolean;
   studyNotes: StudyNote[];
+  flashcardDecks: FlashcardDeck[];
   flashcards: Flashcard[];
   dueFlashcards: Flashcard[];
   examPlans: ExamPlan[];
@@ -139,8 +139,11 @@ interface MarketContextData {
   addStudyNote: (title: string, content: string, trackId?: LearningTrackId, sourceType?: SourceType) => StudyNote | null;
   updateStudyNote: (id: string, title: string, content: string) => void;
   deleteStudyNote: (id: string) => void;
-  createFlashcardsFromText: (text: string, trackId?: LearningTrackId, sourceTitle?: string) => Flashcard[];
-  saveStudyCards: (title: string, content: string, drafts: StudyCardDraft[], sourceType?: SourceType) => Flashcard[];
+  addFlashcardDeck: (title: string, subject: string, color?: string) => FlashcardDeck | null;
+  addFlashcardToDeck: (deckId: string, front: string, back: string) => Flashcard | null;
+  createFlashcardsFromText: (text: string, trackId?: LearningTrackId, sourceTitle?: string, deckId?: string) => Flashcard[];
+  saveStudyCards: (title: string, content: string, drafts: StudyCardDraft[], sourceType?: SourceType, deckId?: string) => Flashcard[];
+  savePlannerCards: (batch: PlannerCardBatch, trackId?: LearningTrackId) => { added: Flashcard[]; alreadySaved: boolean; deckId?: string };
   reviewFlashcard: (id: string, grade: ReviewGrade | boolean) => void;
   addExamPlan: (examName: string, examDate: string, totalTopics: number, trackId?: LearningTrackId) => void;
   updateExamProgress: (id: string, completedTopics: number) => void;
@@ -159,7 +162,10 @@ interface MarketContextData {
   removeMissionAlarm: (id: string) => void;
   resetMarketState: () => Promise<void>;
   exportKnowledgeSnapshot: () => string;
-  importKnowledgeSnapshot: (raw: string) => { ok: boolean; message: string };
+  importKnowledgeSnapshot: (raw: string, options?: { validateOnly?: boolean }) => { ok: boolean; message: string };
+  prepareLegacyFlashcardRestore: (decks: readonly FlashcardDeckItem[]) => string;
+  importLegacyFlashcardDecks: (decks: readonly FlashcardDeckItem[]) => void;
+  applyPreparedKnowledgeRestore: (storageValue: string) => void;
   markLocalSync: () => void;
   generateWeeklyReport: () => string;
 }
@@ -213,7 +219,9 @@ const DEFAULT_WEBSITE_RULES: WebsiteRule[] = [
 
 const DEFAULT_MARKET_STATE: MarketState = {
   studyNotes: [],
+  flashcardDecks: [],
   flashcards: [],
+  legacyDeckMigrationComplete: false,
   examPlans: [],
   mockTests: [],
   blockerProfiles: DEFAULT_BLOCKER_PROFILES,
@@ -250,19 +258,33 @@ function parseWeakTopics(rawTopics: string[]): string[] {
     .slice(0, 10);
 }
 
-function buildFlashcards(drafts: StudyCardDraft[], trackId?: LearningTrackId, sourceTitle?: string): Flashcard[] {
+function buildFlashcards(drafts: StudyCardDraft[], options: { trackId?: LearningTrackId; sourceTitle?: string; deckId?: string; subject?: string }): Flashcard[] {
   const now = Date.now();
   return drafts.filter((draft) => draft.front.trim() && draft.back.trim()).slice(0, 12).map((draft, index) => ({
       ...draft,
+      subject: draft.subject?.trim() || options.subject,
       id: createId(`card_${index}`),
-      trackId,
-      sourceTitle,
+      deckId: buildSubjectDeck(draft.subject || options.subject, options.deckId).id,
+      trackId: options.trackId,
+      sourceTitle: options.sourceTitle,
       dueAt: now,
       intervalDays: 1,
       ease: 2.0,
       reviews: 0,
       correctReviews: 0,
   }));
+}
+
+function appendFlashcards(library: FlashcardLibrary, additions: readonly Flashcard[]): FlashcardLibrary {
+  const decks = new Map(library.flashcardDecks.map((deck) => [deck.id, deck]));
+  for (const card of additions) {
+    if (!decks.has(card.deckId)) decks.set(card.deckId, buildSubjectDeck(card.subject, card.deckId));
+  }
+  return { flashcardDecks: [...decks.values()], flashcards: [...additions, ...library.flashcards] };
+}
+
+function migrateLegacyDecks(state: MarketState, legacyDecks: readonly FlashcardDeckItem[]): MarketState {
+  return { ...state, ...mergeLegacyFlashcardDecks(state, legacyDecks), legacyDeckMigrationComplete: true };
 }
 
 function normalizeMarketState(value: unknown): MarketState {
@@ -324,7 +346,11 @@ function normalizeMarketState(value: unknown): MarketState {
 
   return {
     studyNotes: Array.isArray(parsed.studyNotes) ? parsed.studyNotes : [],
-    flashcards: Array.isArray(parsed.flashcards) ? parsed.flashcards : [],
+    ...normaliseFlashcardLibrary(
+      Array.isArray(parsed.flashcardDecks) ? parsed.flashcardDecks : [],
+      Array.isArray(parsed.flashcards) ? parsed.flashcards : [],
+    ),
+    legacyDeckMigrationComplete: parsed.legacyDeckMigrationComplete === true,
     examPlans: Array.isArray(parsed.examPlans) ? parsed.examPlans : [],
     mockTests: Array.isArray(parsed.mockTests) ? parsed.mockTests : [],
     blockerProfiles: normalizedProfiles,
@@ -357,6 +383,34 @@ function normalizeMarketState(value: unknown): MarketState {
   };
 }
 
+function parseKnowledgeSnapshot(raw: string): MarketState {
+  const snapshot = JSON.parse(raw) as { version?: unknown; state?: Partial<MarketState> } | null;
+  const state = snapshot?.state;
+  if (snapshot?.version !== 1 || !state || !Array.isArray(state.studyNotes) ||
+      !state.studyNotes.every((note) => note && typeof note.id === 'string' && typeof note.title === 'string' &&
+        typeof note.content === 'string' && Number.isFinite(note.updatedAt)) ||
+      !Array.isArray(state.flashcards) || !state.flashcards.every(isStoredFlashcard) ||
+      (state.flashcardDecks !== undefined && (!Array.isArray(state.flashcardDecks) || !state.flashcardDecks.every(isFlashcardDeck))) ||
+      !Array.isArray(state.examPlans) || !Array.isArray(state.mockTests)) {
+    throw new Error('Snapshot format invalid.');
+  }
+
+  const normalized = normalizeMarketState(state);
+  return {
+    ...normalized,
+    legacyDeckMigrationComplete: true,
+    missionAlarms: normalized.missionAlarms.map((alarm) => ({ ...alarm, notificationId: null })),
+  };
+}
+
+export function prepareKnowledgeSnapshot(raw: string): { ok: true; storageValue: string } | { ok: false; message: string } {
+  try {
+    return { ok: true, storageValue: JSON.stringify(parseKnowledgeSnapshot(raw)) };
+  } catch {
+    return { ok: false, message: 'Could not read this knowledge backup.' };
+  }
+}
+
 async function loadState(): Promise<MarketState> {
   try {
     const raw = await getItemAsync(STORAGE_KEY_MARKET_STATE);
@@ -384,6 +438,8 @@ function daysUntil(dateKey: string) {
 
 export function MarketProvider({ children }: { children: ReactNode }) {
   const {
+    isAppLoaded,
+    decks: legacyDecks,
     blockedApps,
     toggleAppLock,
     updateAppDailyLimit,
@@ -398,13 +454,16 @@ export function MarketProvider({ children }: { children: ReactNode }) {
   const [reviewTime, setReviewTime] = useState(Date.now);
 
   useEffect(() => {
-    (async () => {
-      const saved = await loadState();
+    if (!isAppLoaded || loaded) return;
+    let active = true;
+    void loadState().then((saved) => {
+      if (!active) return;
       setReviewTime(Date.now());
-      setState(saved);
+      setState(saved.legacyDeckMigrationComplete ? saved : migrateLegacyDecks(saved, legacyDecks));
       setLoaded(true);
-    })();
-  }, []);
+    });
+    return () => { active = false; };
+  }, [isAppLoaded, legacyDecks, loaded]);
 
   useEffect(() => {
     if (!loaded) return;
@@ -466,14 +525,20 @@ export function MarketProvider({ children }: { children: ReactNode }) {
   }, [loaded, state.missionAlarms]);
 
   const dueFlashcards = useMemo(
-    () => state.flashcards.filter((card) => card.dueAt <= reviewTime),
+    () => getDueFlashcards(state.flashcards, reviewTime),
     [state.flashcards, reviewTime]
   );
 
   useEffect(() => {
     if (!state.flashcards.length) return;
     const timer = setInterval(() => setReviewTime(Date.now()), 30_000);
-    return () => clearInterval(timer);
+    const foreground = AppState.addEventListener('change', (status) => {
+      if (status === 'active') setReviewTime(Date.now());
+    });
+    return () => {
+      clearInterval(timer);
+      foreground.remove();
+    };
   }, [state.flashcards.length]);
 
   const addStudyNote = useCallback((title: string, content: string, trackId?: LearningTrackId, sourceType?: SourceType) => {
@@ -523,20 +588,36 @@ export function MarketProvider({ children }: { children: ReactNode }) {
     }));
   }, []);
 
-  const createFlashcardsFromText = useCallback((text: string, trackId?: LearningTrackId, sourceTitle?: string) => {
-    const cards = buildFlashcards(cardsFromNotes(text), trackId, sourceTitle);
+  const addFlashcardDeck = useCallback((title: string, subject: string, color?: string) => {
+    if (!loaded || !title.trim()) return null;
+    const deck = { ...buildSubjectDeck(subject, createId('deck')), title: title.trim(), ...(color && { color }) };
+    setState((prev) => ({ ...prev, flashcardDecks: [...prev.flashcardDecks, deck] }));
+    return deck;
+  }, [loaded]);
+
+  const addFlashcardToDeck = useCallback((deckId: string, front: string, back: string) => {
+    const deck = state.flashcardDecks.find(({ id }) => deckId === id);
+    if (!loaded || !deck) return null;
+    const [card] = buildFlashcards([{ front: front.trim(), back: back.trim(), subject: deck.subject }], { deckId });
+    if (!card) return null;
+    setReviewTime(Date.now());
+    setState((prev) => ({ ...prev, ...appendFlashcards(prev, [card]) }));
+    return card;
+  }, [loaded, state.flashcardDecks]);
+
+  const createFlashcardsFromText = useCallback((text: string, trackId?: LearningTrackId, sourceTitle?: string, deckId?: string) => {
+    if (!loaded) return [];
+    const cards = buildFlashcards(cardsFromNotes(text), { trackId, sourceTitle, deckId });
     if (cards.length === 0) return [];
 
     setReviewTime(Date.now());
-    setState((prev) => ({
-      ...prev,
-      flashcards: [...cards, ...prev.flashcards].slice(0, 500),
-    }));
+    setState((prev) => ({ ...prev, ...appendFlashcards(prev, cards) }));
 
     return cards;
-  }, []);
+  }, [loaded]);
 
-  const saveStudyCards = useCallback((title: string, content: string, drafts: StudyCardDraft[], sourceType?: SourceType) => {
+  const saveStudyCards = useCallback((title: string, content: string, drafts: StudyCardDraft[], sourceType?: SourceType, deckId?: string) => {
+    if (!loaded) return [];
     const now = Date.now();
     const note: StudyNote = {
       id: createId('note'),
@@ -546,17 +627,50 @@ export function MarketProvider({ children }: { children: ReactNode }) {
       createdAt: now,
       updatedAt: now,
     };
-    const cards = buildFlashcards(drafts, undefined, note.id);
+    const cards = buildFlashcards(drafts, { sourceTitle: note.id, deckId });
     if (!note.title || !note.content || !cards.length) return [];
 
     setReviewTime(Date.now());
     setState((prev) => ({
       ...prev,
       studyNotes: [note, ...prev.studyNotes].slice(0, 300),
-      flashcards: [...cards, ...prev.flashcards].slice(0, 500),
+      ...appendFlashcards(prev, cards),
     }));
     return cards;
-  }, []);
+  }, [loaded]);
+
+  const savePlannerCards = useCallback((batch: PlannerCardBatch, trackId?: LearningTrackId) => {
+    if (!loaded || !batch.title.trim() || !batch.content.trim()) return { added: [], alreadySaved: false };
+    const findSource = (notes: StudyNote[]) => notes.find((note) => note.trackId === trackId && samePlannerCardSource(batch, note));
+    const previous = findSource(state.studyNotes);
+    const previousCard = previous && state.flashcards.find((card) => card.sourceTitle === previous.id);
+    if (previousCard) return { added: [], alreadySaved: true, deckId: previousCard.deckId };
+
+    const now = Date.now();
+    const note: StudyNote = {
+      id: createId('note'),
+      title: batch.title.trim(),
+      content: batch.content.trim(),
+      sourceType: 'topic',
+      plannerSource: batch.source,
+      trackId,
+      createdAt: now,
+      updatedAt: now,
+    };
+    const added = buildFlashcards(batch.cards, { trackId, sourceTitle: note.id });
+    if (!added.length) return { added, alreadySaved: false };
+    setReviewTime(Date.now());
+    setState((prev) => {
+      const existing = findSource(prev.studyNotes);
+      if (existing && prev.flashcards.some((card) => card.sourceTitle === existing.id)) return prev;
+      return {
+        ...prev,
+        studyNotes: [note, ...prev.studyNotes].slice(0, 300),
+        ...appendFlashcards(prev, added),
+      };
+    });
+    return { added, alreadySaved: false, deckId: added[0].deckId };
+  }, [loaded, state.flashcards, state.studyNotes]);
 
   const reviewFlashcard = useCallback((id: string, rating: ReviewGrade | boolean) => {
     const grade = rating === true ? 'good' : rating === false ? 'again' : rating;
@@ -564,7 +678,7 @@ export function MarketProvider({ children }: { children: ReactNode }) {
     setState((prev) => ({
       ...prev,
       flashcards: prev.flashcards.map((card) => {
-        if (card.id !== id) return card;
+        if (card.id !== id || card.example || card.dueAt > now) return card;
 
         return {
           ...card,
@@ -786,12 +900,9 @@ export function MarketProvider({ children }: { children: ReactNode }) {
 
   const resetMarketState = useCallback(async () => {
     await Promise.all(state.missionAlarms.map((alarm) => cancelNotificationAsync(alarm.notificationId)));
-    setState(DEFAULT_MARKET_STATE);
-    try {
-      await deleteItemAsync(STORAGE_KEY_MARKET_STATE);
-    } catch {
-      // Non-fatal
-    }
+    const emptyState = { ...DEFAULT_MARKET_STATE, legacyDeckMigrationComplete: true };
+    setState(emptyState);
+    await saveState(emptyState);
   }, [state.missionAlarms]);
 
   const exportKnowledgeSnapshot = useCallback(() => {
@@ -803,29 +914,34 @@ export function MarketProvider({ children }: { children: ReactNode }) {
     return JSON.stringify(payload, null, 2);
   }, [state]);
 
-  const importKnowledgeSnapshot = useCallback((raw: string) => {
+  const applyPreparedKnowledgeRestore = useCallback((storageValue: string) => {
+    const restored = JSON.parse(storageValue) as MarketState;
+    const keptNotificationIds = new Set(restored.missionAlarms.map((alarm) => alarm.notificationId));
+    void Promise.all(state.missionAlarms
+      .filter((alarm) => !keptNotificationIds.has(alarm.notificationId))
+      .map((alarm) => cancelNotificationAsync(alarm.notificationId)));
+    setReviewTime(Date.now());
+    setState(restored);
+  }, [state.missionAlarms]);
+
+  const importKnowledgeSnapshot = useCallback((raw: string, options?: { validateOnly?: boolean }) => {
     try {
-      const parsed = JSON.parse(raw) as { state?: Partial<MarketState> };
-      if (!parsed?.state) {
-        return { ok: false, message: 'Snapshot format invalid.' };
-      }
-
-      const normalized = normalizeMarketState(parsed.state);
-      void Promise.all(state.missionAlarms.map((alarm) => cancelNotificationAsync(alarm.notificationId)));
-      setState((prev) => ({
-        ...prev,
-        ...normalized,
-        blockerProfiles: normalized.blockerProfiles.length > 0
-          ? normalized.blockerProfiles
-          : prev.blockerProfiles,
-        lastSyncedAt: Date.now(),
-      }));
-
-      return { ok: true, message: 'Knowledge vault imported successfully.' };
+      const prepared = prepareKnowledgeSnapshot(raw);
+      if (!prepared.ok) return prepared;
+      if (!options?.validateOnly) applyPreparedKnowledgeRestore(prepared.storageValue);
+      return { ok: true, message: options?.validateOnly ? 'Knowledge backup is valid.' : 'Knowledge backup restored.' };
     } catch {
       return { ok: false, message: 'Could not parse JSON snapshot.' };
     }
-  }, [state.missionAlarms]);
+  }, [applyPreparedKnowledgeRestore]);
+
+  const prepareLegacyFlashcardRestore = useCallback((decks: readonly FlashcardDeckItem[]) =>
+    JSON.stringify(migrateLegacyDecks(state, decks)), [state]);
+
+  const importLegacyFlashcardDecks = useCallback((decks: readonly FlashcardDeckItem[]) => {
+    setReviewTime(Date.now());
+    setState((prev) => migrateLegacyDecks(prev, decks));
+  }, []);
 
   const markLocalSync = useCallback(() => {
     setState((prev) => ({
@@ -867,7 +983,9 @@ export function MarketProvider({ children }: { children: ReactNode }) {
   ]);
 
   const value = useMemo<MarketContextData>(() => ({
+    isLibraryLoaded: loaded,
     studyNotes: state.studyNotes,
+    flashcardDecks: state.flashcardDecks,
     flashcards: state.flashcards,
     dueFlashcards,
     examPlans: state.examPlans,
@@ -886,8 +1004,11 @@ export function MarketProvider({ children }: { children: ReactNode }) {
     addStudyNote,
     updateStudyNote,
     deleteStudyNote,
+    addFlashcardDeck,
+    addFlashcardToDeck,
     createFlashcardsFromText,
     saveStudyCards,
+    savePlannerCards,
     reviewFlashcard,
     addExamPlan,
     updateExamProgress,
@@ -907,16 +1028,23 @@ export function MarketProvider({ children }: { children: ReactNode }) {
     resetMarketState,
     exportKnowledgeSnapshot,
     importKnowledgeSnapshot,
+    prepareLegacyFlashcardRestore,
+    importLegacyFlashcardDecks,
+    applyPreparedKnowledgeRestore,
     markLocalSync,
     generateWeeklyReport,
   }), [
     state,
+    loaded,
     dueFlashcards,
     addStudyNote,
     updateStudyNote,
     deleteStudyNote,
+    addFlashcardDeck,
+    addFlashcardToDeck,
     createFlashcardsFromText,
     saveStudyCards,
+    savePlannerCards,
     reviewFlashcard,
     addExamPlan,
     updateExamProgress,
@@ -936,6 +1064,9 @@ export function MarketProvider({ children }: { children: ReactNode }) {
     resetMarketState,
     exportKnowledgeSnapshot,
     importKnowledgeSnapshot,
+    prepareLegacyFlashcardRestore,
+    importLegacyFlashcardDecks,
+    applyPreparedKnowledgeRestore,
     markLocalSync,
     generateWeeklyReport,
   ]);

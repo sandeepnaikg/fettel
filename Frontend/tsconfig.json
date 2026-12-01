@@ -10,6 +10,6 @@
 			"@/*": ["./*"]
 		}
 	},
-	"include": ["app/**/*.ts", "app/**/*.tsx", "components/**/*.ts", "components/**/*.tsx", "constants/**/*.ts", "context/**/*.ts", "context/**/*.tsx", "hooks/**/*.ts", "hooks/**/*.tsx", "lib/**/*.ts", "lib/**/*.tsx", ".expo/types/**/*.ts", "expo-env.d.ts", "react-native-fix.d.ts"],
+	"include": ["app/**/*.ts", "app/**/*.tsx", "components/**/*.ts", "components/**/*.tsx", "constants/**/*.ts", "context/**/*.ts", "context/**/*.tsx", "hooks/**/*.ts", "hooks/**/*.tsx", "lib/**/*.ts", "lib/**/*.tsx", ".expo/types/**/*.ts", "expo-env.d.ts"],
 	"exclude": ["node_modules", "**/__tests__/**", "**/* 2.ts", "**/* 2.tsx", "**/* 2.js", "**/* 2.jsx"]
 }

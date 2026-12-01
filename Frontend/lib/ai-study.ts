@@ -1,7 +1,7 @@
 import { LEARNING_TRACKS, type LearningTrackId } from '@/constants/learning';
 import { prepareStudySource } from './source-ingestion';
 import { sanitizeAIGeneratedText } from '@/lib/ai-guardrails';
-import { cardsFromNotes, type StudyCardDraft, type StudyPack } from './study-card-drafts';
+import { aqaBiologyCourse, cardsFromNotes, studyTopicsFromText, type StudyCardDraft, type StudyCardEvidence, type StudyCourse, type StudyPack } from './study-card-drafts';
 import { fetchTaraStudyPack, readTaraSession, requestTaraGuidance } from './tara-api';
 
 export type StudySourceType = 'youtube' | 'pdf' | 'transcript' | 'topic';
@@ -81,6 +81,7 @@ function parseArray(text: string): string[] {
 interface StudyPackInput {
   mode: 'notes' | 'schedule' | 'recording';
   topic: string;
+  course?: StudyCourse;
   text: string;
   attachment?: { name: string; mimeType: string; data: string };
 }
@@ -89,21 +90,35 @@ function cleanStudyField(value: unknown, limit: number) {
   return typeof value === 'string' ? sanitizeAIGeneratedText(value).trim().slice(0, limit) : '';
 }
 
+function cleanStudyEvidence(value: unknown): StudyCardEvidence | undefined {
+  if (!value || typeof value !== 'object') return undefined;
+  const { excerpt, source, assisted, page } = value as Partial<StudyCardEvidence>;
+  if (typeof excerpt !== 'string' || !excerpt.trim() || excerpt.length > 450 || sanitizeAIGeneratedText(excerpt) !== excerpt) return undefined;
+  if (source === 'pdf') {
+    if (!Number.isInteger(page) || !page || page < 1 || page > 20) return undefined;
+    return { excerpt, source, page, assisted: assisted === true };
+  }
+  if (source === 'notes' || source === 'transcript' || source === 'photo') return { excerpt, source, assisted: assisted === true };
+}
+
 export async function generateStudyPack(input: StudyPackInput, useOnline: boolean, signal: AbortSignal): Promise<StudyPack> {
   const source = input.text.trim();
   const title = input.topic.trim() || input.attachment?.name || (input.mode === 'schedule' ? 'Study schedule' : 'Study notes');
+  const selectedSubject = input.course ? aqaBiologyCourse.label : input.topic.trim();
+  const sourceTopics = studyTopicsFromText(source, input.topic, input.mode === 'schedule');
   if (!source && !input.attachment) throw new Error('Add something to study first.');
 
   if (!useOnline) {
     if (input.attachment) throw new Error('AI processing is unavailable. You can paste a schedule or transcript to make basic cards.');
-    const cards = cardsFromNotes(source, input.topic.trim() || undefined);
+    const cards = input.mode === 'schedule' ? [] : cardsFromNotes(source, selectedSubject || undefined);
     return {
       title,
-      summary: 'Basic cards made from the text you provided.',
+      summary: input.mode === 'schedule' ? 'Check the topics found in your timetable.' : 'Basic cards made from the text you provided.',
       steps: input.mode === 'schedule' ? [
         'Find the earliest session in your schedule and identify its first topic.',
-        'Study that topic, then use the cards to recall the schedule and your notes.'
+        'Use your notes to review the topic, then practise recalling the main ideas.'
       ] : [],
+      topics: sourceTopics,
       cards,
       source: 'local',
     };
@@ -111,33 +126,44 @@ export async function generateStudyPack(input: StudyPackInput, useOnline: boolea
 
   const session = await readTaraSession();
   if (!session) throw new Error('Sign in to use AI study packs.');
-  const result = await fetchTaraStudyPack(input, session, signal) as
-    { title?: unknown; summary?: unknown; steps?: unknown; cards?: unknown; transcript?: unknown };
+  const response = await fetchTaraStudyPack(input, session, signal);
+  if (!response || typeof response !== 'object') throw new Error('The study pack could not be read. Try again.');
+  const result = response as
+    { title?: unknown; summary?: unknown; steps?: unknown; topics?: unknown; cards?: unknown; transcript?: unknown };
 
   const cards: StudyCardDraft[] = [];
   const questions = new Set<string>();
   if (Array.isArray(result?.cards)) {
-    for (const item of result.cards.slice(0, 12)) {
+    for (const item of result.cards.slice(0, 12) as (Partial<Record<keyof StudyCardDraft, unknown>> | null)[]) {
       const front = cleanStudyField(item?.front, 500);
       const back = cleanStudyField(item?.back, 1800);
-      const subject = cleanStudyField(item?.subject, 100);
+      const subject = selectedSubject || cleanStudyField(item?.subject, 100);
       const kind = item?.kind;
+      const evidence = cleanStudyEvidence(item?.evidence);
       const key = front.toLowerCase();
-      if (!front || !back || questions.has(key)) continue;
+      if (!front || !back || !evidence || questions.has(key)) continue;
       questions.add(key);
       cards.push({
         front, back, subject: subject || undefined,
         kind: kind === 'concept' || kind === 'application' ? kind : 'recall',
+        evidence,
       });
     }
   }
 
-  if (!cards.length) throw new Error('No study cards could be made from this source. Try clearer notes or a recording with audible speech.');
+  const topics = Array.isArray(result.topics)
+    ? [...new Set(result.topics.slice(0, 6).map((topic) => cleanStudyField(topic, 100)).filter(Boolean))]
+    : [];
+  const steps = Array.isArray(result.steps) ? result.steps.slice(0, 12).map((step) => cleanStudyField(step, 400)).filter(Boolean) : [];
+  if (!cards.length && !topics.length && !steps.length && !sourceTopics.length) {
+    throw new Error('No revision topics could be read. Try clearer notes or a recording with audible speech.');
+  }
 
   return {
     title: cleanStudyField(result.title, 100) || title,
     summary: cleanStudyField(result.summary, 1800),
-    steps: Array.isArray(result.steps) ? result.steps.slice(0, 12).map((step) => cleanStudyField(step, 400)).filter(Boolean) : [],
+    steps,
+    topics: topics.length ? topics : sourceTopics,
     cards,
     transcript: input.mode === 'recording' ? cleanStudyField(result.transcript, 24000) : undefined,
     source: 'ai',

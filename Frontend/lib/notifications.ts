@@ -1,4 +1,5 @@
 import Constants from 'expo-constants'
+import { isRunningInExpoGo, requireOptionalNativeModule } from 'expo'
 import { Platform } from 'react-native'
 
 export const MISSION_ALARM_CHANNEL_ID = 'mission-alarms'
@@ -16,16 +17,14 @@ let notificationsModulePromise: Promise<NotificationsModule | null> | null = nul
 let isNotificationHandlerInstalled = false
 let notificationSetupPromise: Promise<void> | null = null
 
-function isExpoGo() {
-  return Constants.executionEnvironment === 'storeClient'
-}
-
 async function getNotificationsModule() {
-  if (Platform.OS === 'web' || isExpoGo()) {
+  if (Platform.OS === 'web' || isRunningInExpoGo() || Constants.executionEnvironment === 'storeClient') {
     return null
   }
 
   if (!notificationsModulePromise) {
+    // The package entry point loads push-token code that requires ExpoApplication.
+    if (!requireOptionalNativeModule('ExpoApplication')) return null
     notificationsModulePromise = import('expo-notifications').catch(() => null)
   }
 
@@ -174,9 +173,10 @@ export async function scheduleMissionAlarmNotificationAsync(payload: MissionAlar
 }
 
 export async function cancelNotificationAsync(identifier?: string | null) {
+  if (!identifier) return
   const Notifications = await getNotificationsModule()
 
-  if (!Notifications || !identifier) {
+  if (!Notifications) {
     return
   }
 
@@ -209,6 +209,6 @@ export async function scheduleNotification(options: {
     trigger: {
       type: Notifications.SchedulableTriggerInputTypes.TIME_INTERVAL,
       seconds: options.seconds
-    } as any
+    }
   })
 }

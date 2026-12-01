@@ -309,150 +309,158 @@ export default function WardenScreen() {
 		<SafeAreaView style={styles.container}>
 			<WorkspaceBackdrop />
 
-			{breatheLeft > 0 && (
-				<Modal transparent animationType="fade">
-					<View style={styles.breatheOverlay}>
-						<LinearGradient colors={workspaceGradients.background} style={StyleSheet.absoluteFill} />
-						<Animated.View style={[styles.breatheCircle, { transform: [{ scale: scaleAnim }] }]} />
-						<Text style={styles.breatheTitle}>{isActivatingShield ? 'Breathe to Lock In' : 'Breathe to Unlock'}</Text>
-						<Text style={styles.breatheSub}>
-							{isActivatingShield
-								? `Settle in before you enter focus mode. ${buildPersonaCoachLine(persona, firstPendingTask?.title)}`
-								: `${buildPersonaCoachLine(persona, firstPendingTask?.title)} Wait ${breatheLeft} seconds before leaving focus.`}
-						</Text>
-						<Text style={styles.breatheCount}>{breatheLeft}</Text>
-
-						<View style={styles.breatheActions}>
-							<Pressable style={styles.deflectButton} onPress={handleDeflectToTask}>
-								<Ionicons name="flash" size={18} color={colors.onPrimary} />
-								<Text style={styles.deflectButtonText}>
-									{firstPendingTask ? `Do ${truncate(firstPendingTask.title, 26)}` : 'Add a comeback task'}
-								</Text>
-							</Pressable>
-							<Pressable style={styles.softActionButton} onPress={handleDeflectToReview}>
-								<Ionicons name="layers-outline" size={18} color={colors.ink} />
-								<Text style={styles.softActionButtonText}>Review study cards</Text>
-							</Pressable>
-							<Pressable style={styles.sosButton} onPress={handleQuickSOS}>
-								<Ionicons name="heart-circle-outline" size={18} color={colors.primary} />
-								<Text style={styles.sosButtonText}>SOS quick help</Text>
-							</Pressable>
-						</View>
-					</View>
-				</Modal>
-			)}
-
-			{globalToggleIntent && (
-				<Modal transparent animationType="fade">
-					<View style={styles.breatheOverlay}>
-						<LinearGradient colors={workspaceGradients.background} style={StyleSheet.absoluteFill} />
-						<View style={styles.intentCard}>
-							<View
-								style={[
-									styles.intentIconWrap,
-									globalToggleIntent === 'disable' && styles.intentIconWrapWarning
-								]}
-							>
-								<Ionicons
-									name={globalToggleIntent === 'enable' ? 'shield-checkmark-outline' : 'shield-half-outline'}
-									size={30}
-									color={colors.primary}
+			{(globalToggleIntent !== null || breatheLeft > 0) && (
+				<Modal transparent animationType="fade" onRequestClose={resetFrictionModal} statusBarTranslucent navigationBarTranslucent>
+					<SafeAreaView style={styles.shieldBackdrop}>
+						<ScrollView
+							key={globalToggleIntent ?? 'breathing'}
+							style={styles.shieldScroll}
+							contentContainerStyle={styles.shieldScrollContent}
+							contentInsetAdjustmentBehavior="never"
+						>
+							<View style={styles.shieldDialog} accessibilityViewIsModal>
+								<LinearGradient
+									colors={workspaceGradients.background}
+									style={StyleSheet.absoluteFill}
+									pointerEvents="none"
 								/>
-							</View>
-							<Text style={styles.intentEyebrow}>
-								{globalToggleIntent === 'enable' ? 'TURN ON PROTECTION' : 'TURN OFF PROTECTION'}
-							</Text>
-							<Text style={styles.intentTitle}>
-								{globalToggleIntent === 'enable' ? 'Lock in your focus shield' : 'Leave focus mode?'}
-							</Text>
-							<Text style={styles.intentBody}>
-								{globalToggleIntent === 'enable'
-									? `We’ll protect your selected apps and sites, then help you settle in before the session starts. ${buildPersonaCoachLine(persona, firstPendingTask?.title)}`
-									: `You’re about to loosen the shield and reopen distractions. ${buildPersonaCoachLine(persona, firstPendingTask?.title)}`}
-							</Text>
+								{globalToggleIntent ? (
+									<>
+										<View style={styles.intentIconWrap}>
+											<Ionicons
+												name={globalToggleIntent === 'enable' ? 'shield-checkmark-outline' : 'shield-half-outline'}
+												size={30}
+												color={colors.primary}
+											/>
+										</View>
+										<Text style={styles.intentEyebrow}>
+											{globalToggleIntent === 'enable' ? 'TURN ON PROTECTION' : 'TURN OFF PROTECTION'}
+										</Text>
+										<Text accessibilityRole="header" style={styles.intentTitle}>
+											{globalToggleIntent === 'enable' ? 'Lock in your focus shield' : 'Leave focus mode?'}
+										</Text>
+										<Text style={styles.intentBody}>
+											{globalToggleIntent === 'enable'
+												? `We’ll protect your selected apps and sites, then help you settle in before the session starts. ${buildPersonaCoachLine(persona, firstPendingTask?.title)}`
+												: `You’re about to loosen the shield and reopen distractions. ${buildPersonaCoachLine(persona, firstPendingTask?.title)}`}
+										</Text>
 
-							<View style={styles.intentBreathPanel}>
-								<Animated.View
-									style={[styles.intentBreathOrb, { transform: [{ scale: intentBreathScale }] }]}
-								/>
-								<View style={styles.intentBreathCopy}>
-									<Text style={styles.intentBreathTitle}>
-										{globalToggleIntent === 'enable' ? 'Take one slow breath before locking in' : 'Take one slow breath before stepping out'}
-									</Text>
-									<Text style={styles.intentBreathSub}>
-										Inhale for 4, hold softly, then exhale for 4. Let the next step feel chosen, not rushed.
-									</Text>
-								</View>
-							</View>
+										<View style={styles.intentBreathPanel}>
+											<Animated.View
+												style={[styles.intentBreathOrb, { transform: [{ scale: intentBreathScale }] }]}
+											/>
+											<View style={styles.intentBreathCopy}>
+												<Text style={styles.intentBreathTitle}>
+													{globalToggleIntent === 'enable' ? 'Take one slow breath before locking in' : 'Take one slow breath before stepping out'}
+												</Text>
+												<Text style={styles.intentBreathSub}>
+													Inhale for 4, hold softly, then exhale for 4. Let the next step feel chosen, not rushed.
+												</Text>
+											</View>
+										</View>
 
-							<View style={styles.intentMetricsRow}>
-								<View style={styles.intentMetric}>
-									<Text style={styles.intentMetricValue}>
-										{globalToggleIntent === 'enable' ? lockedAppsCount : formatDuration(totalFocusDebtMinutes)}
-									</Text>
-									<Text style={styles.intentMetricLabel}>
-										{globalToggleIntent === 'enable' ? 'apps ready' : 'focus debt'}
-									</Text>
-								</View>
-								<View style={styles.intentMetric}>
-									<Text style={styles.intentMetricValue}>
-										{globalToggleIntent === 'enable' ? blockedWebsiteCount : pendingTaskCount}
-									</Text>
-									<Text style={styles.intentMetricLabel}>
-										{globalToggleIntent === 'enable' ? 'sites blocked' : 'open tasks'}
-									</Text>
-								</View>
-								<View style={styles.intentMetric}>
-									<Text style={styles.intentMetricValue}>
-										{globalToggleIntent === 'enable'
-											? frictionEnabled
-												? `${effectiveFrictionDelay}s`
-												: 'Now'
-											: frictionLabel}
-									</Text>
-									<Text style={styles.intentMetricLabel}>
-										{globalToggleIntent === 'enable' ? 'settle-in' : 'exit mode'}
-									</Text>
-								</View>
-							</View>
+										<View style={styles.intentMetricsRow}>
+											<View style={styles.intentMetric}>
+												<Text style={styles.intentMetricValue}>
+													{globalToggleIntent === 'enable' ? lockedAppsCount : formatDuration(totalFocusDebtMinutes)}
+												</Text>
+												<Text style={styles.intentMetricLabel}>
+													{globalToggleIntent === 'enable' ? 'apps ready' : 'focus debt'}
+												</Text>
+											</View>
+											<View style={styles.intentMetric}>
+												<Text style={styles.intentMetricValue}>
+													{globalToggleIntent === 'enable' ? blockedWebsiteCount : pendingTaskCount}
+												</Text>
+												<Text style={styles.intentMetricLabel}>
+													{globalToggleIntent === 'enable' ? 'sites blocked' : 'open tasks'}
+												</Text>
+											</View>
+											<View style={styles.intentMetric}>
+												<Text style={styles.intentMetricValue}>
+													{globalToggleIntent === 'enable'
+														? frictionEnabled
+															? `${effectiveFrictionDelay}s`
+															: 'Now'
+														: frictionLabel}
+												</Text>
+												<Text style={styles.intentMetricLabel}>
+													{globalToggleIntent === 'enable' ? 'settle-in' : 'exit mode'}
+												</Text>
+											</View>
+										</View>
 
-							<View style={styles.breatheActions}>
-								<Pressable style={styles.deflectButton} onPress={handleConfirmGlobalToggle}>
-									<Ionicons
-										name={globalToggleIntent === 'enable' ? 'lock-closed-outline' : 'lock-open-outline'}
-										size={18}
-										color={colors.onPrimary}
-									/>
-									<Text style={styles.deflectButtonText}>
-										{globalToggleIntent === 'enable' ? 'Turn on shield' : 'Turn off shield'}
-									</Text>
-								</Pressable>
-								<Pressable
-									style={styles.softActionButton}
-									onPress={globalToggleIntent === 'enable' ? handleDeflectToTask : handleDeflectToReview}
-								>
-									<Ionicons
-										name={globalToggleIntent === 'enable' ? 'flash-outline' : 'layers-outline'}
-										size={18}
-										color={colors.ink}
-									/>
-									<Text style={styles.softActionButtonText}>
-										{globalToggleIntent === 'enable'
-											? firstPendingTask
-												? `Do ${truncate(firstPendingTask.title, 24)}`
-												: 'Add a comeback task'
-											: 'Review study cards'}
-									</Text>
-								</Pressable>
-								<Pressable style={styles.sosButton} onPress={resetFrictionModal}>
-									<Ionicons name="close-outline" size={18} color={colors.primary} />
-									<Text style={styles.sosButtonText}>
-										{globalToggleIntent === 'enable' ? 'Not now' : 'Stay locked in'}
-									</Text>
-								</Pressable>
+										<View style={styles.breatheActions}>
+											<Pressable accessibilityRole="button" style={styles.deflectButton} onPress={handleConfirmGlobalToggle}>
+												<Ionicons
+													name={globalToggleIntent === 'enable' ? 'lock-closed-outline' : 'lock-open-outline'}
+													size={18}
+													color={colors.onPrimary}
+												/>
+												<Text style={styles.deflectButtonText}>
+													{globalToggleIntent === 'enable' ? 'Turn on shield' : 'Turn off shield'}
+												</Text>
+											</Pressable>
+											<Pressable
+												accessibilityRole="button"
+												style={styles.softActionButton}
+												onPress={globalToggleIntent === 'enable' ? handleDeflectToTask : handleDeflectToReview}
+											>
+												<Ionicons
+													name={globalToggleIntent === 'enable' ? 'flash-outline' : 'layers-outline'}
+													size={18}
+													color={colors.ink}
+												/>
+												<Text style={styles.softActionButtonText}>
+													{globalToggleIntent === 'enable'
+														? firstPendingTask
+															? `Do ${truncate(firstPendingTask.title, 24)}`
+															: 'Add a comeback task'
+														: 'Review study cards'}
+												</Text>
+											</Pressable>
+											<Pressable accessibilityRole="button" style={styles.sosButton} onPress={resetFrictionModal}>
+												<Ionicons name="close-outline" size={18} color={colors.primary} />
+												<Text style={styles.sosButtonText}>
+													{globalToggleIntent === 'enable' ? 'Not now' : 'Stay locked in'}
+												</Text>
+											</Pressable>
+										</View>
+									</>
+								) : (
+									<>
+										<Text accessibilityRole="header" style={styles.breatheTitle}>{isActivatingShield ? 'Breathe to Lock In' : 'Breathe to Unlock'}</Text>
+										<Text style={styles.breatheSub}>
+											{isActivatingShield
+												? `Settle in before you enter focus mode. ${buildPersonaCoachLine(persona, firstPendingTask?.title)}`
+												: `${buildPersonaCoachLine(persona, firstPendingTask?.title)} Wait ${breatheLeft} seconds before leaving focus.`}
+										</Text>
+										<View style={styles.breatheDial}>
+											<Animated.View pointerEvents="none" style={[styles.breatheCircle, { transform: [{ scale: scaleAnim }] }]} />
+											<Text style={styles.breatheCount}>{breatheLeft}</Text>
+										</View>
+
+										<View style={styles.breatheActions}>
+											<Pressable accessibilityRole="button" style={styles.deflectButton} onPress={handleDeflectToTask}>
+												<Ionicons name="flash" size={18} color={colors.onPrimary} />
+												<Text style={styles.deflectButtonText}>
+													{firstPendingTask ? `Do ${truncate(firstPendingTask.title, 26)}` : 'Add a comeback task'}
+												</Text>
+											</Pressable>
+											<Pressable accessibilityRole="button" style={styles.softActionButton} onPress={handleDeflectToReview}>
+												<Ionicons name="layers-outline" size={18} color={colors.ink} />
+												<Text style={styles.softActionButtonText}>Review study cards</Text>
+											</Pressable>
+											<Pressable accessibilityRole="button" style={styles.sosButton} onPress={handleQuickSOS}>
+												<Ionicons name="heart-circle-outline" size={18} color={colors.primary} />
+												<Text style={styles.sosButtonText}>SOS quick help</Text>
+											</Pressable>
+										</View>
+									</>
+								)}
 							</View>
-						</View>
-					</View>
+						</ScrollView>
+					</SafeAreaView>
 				</Modal>
 			)}
 
@@ -478,7 +486,7 @@ export default function WardenScreen() {
 						</Text>
 					</View>
 					<View style={styles.blockCircle}>
-												<Switch
+						<Switch
 							trackColor={{ false: colors.border, true: colors.primary }}
 							thumbColor={nuclearMode ? colors.onPrimary : colors.inkSoft}
 							accessibilityLabel="Focus shield"
@@ -1310,12 +1318,25 @@ const styles = StyleSheet.create({
 	toggleTitle: { color: colors.ink, fontSize: ds(16), fontWeight: '900', marginBottom: ds(1) },
 	toggleBody: { color: colors.inkSoft, fontSize: ds(13), lineHeight: ds(17) },
 
-	breatheOverlay: { flex: 1, justifyContent: 'center', alignItems: 'center' },
-	intentCard: {
-		width: '100%',
-		paddingHorizontal: ds(22),
+	shieldBackdrop: { flex: 1, backgroundColor: 'rgba(23, 17, 14, 0.78)' },
+	shieldScroll: { flex: 1 },
+	shieldScrollContent: {
+		flexGrow: 1,
+		justifyContent: 'center',
 		alignItems: 'center',
-		zIndex: 10
+		paddingHorizontal: ds(16),
+		paddingVertical: ds(18)
+	},
+	shieldDialog: {
+		width: '100%',
+		maxWidth: 480,
+		alignItems: 'center',
+		overflow: 'hidden',
+		backgroundColor: colors.canvas,
+		borderRadius: ds(30),
+		borderWidth: 1,
+		borderColor: colors.border,
+		padding: ds(20)
 	},
 	intentIconWrap: {
 		width: ds(78),
@@ -1327,9 +1348,6 @@ const styles = StyleSheet.create({
 		borderWidth: 1,
 		borderColor: colors.border,
 		marginBottom: ds(14)
-	},
-	intentIconWrapWarning: {
-		backgroundColor: colors.surface
 	},
 	intentEyebrow: {
 		color: colors.inkSoft,
@@ -1417,32 +1435,34 @@ const styles = StyleSheet.create({
 		fontWeight: '800',
 		textAlign: 'center'
 	},
+	breatheDial: {
+		justifyContent: 'center',
+		alignItems: 'center',
+		minHeight: ds(164),
+		marginBottom: ds(18)
+	},
 	breatheCircle: {
-		width: ds(180),
-		height: ds(180),
-		borderRadius: ds(90),
+		width: ds(108),
+		height: ds(108),
+		borderRadius: ds(54),
 		backgroundColor: colors.primarySoft,
 		position: 'absolute'
 	},
-	breatheTitle: { color: colors.ink, fontSize: ds(32), fontWeight: '900', marginBottom: ds(10), zIndex: 10 },
+	breatheTitle: { color: colors.ink, fontSize: ds(32), fontWeight: '900', marginBottom: ds(10), textAlign: 'center' },
 	breatheSub: {
 		color: colors.inkSoft,
 		fontSize: ds(16),
 		textAlign: 'center',
-		paddingHorizontal: ds(34),
 		lineHeight: ds(24),
-		marginBottom: ds(20),
-		zIndex: 10
+		marginBottom: ds(12)
 	},
 	breatheCount: {
 		color: colors.primary,
 		fontSize: ds(64),
 		fontWeight: '900',
-		marginTop: ds(10),
-		marginBottom: ds(32),
-		zIndex: 10
+		textAlign: 'center'
 	},
-	breatheActions: { width: '100%', alignItems: 'center', gap: ds(12), paddingHorizontal: ds(24), zIndex: 10 },
+	breatheActions: { width: '100%', alignItems: 'center', gap: ds(12) },
 	deflectButton: {
 		width: '100%',
 		flexDirection: 'row',
@@ -1454,7 +1474,7 @@ const styles = StyleSheet.create({
 		backgroundColor: colors.primary,
 		...shadows.soft
 	},
-	deflectButtonText: { color: colors.onPrimary, fontSize: ds(16), fontWeight: '800' },
+	deflectButtonText: { flexShrink: 1, textAlign: 'center', color: colors.onPrimary, fontSize: ds(16), fontWeight: '800' },
 	softActionButton: {
 		width: '100%',
 		flexDirection: 'row',
@@ -1467,7 +1487,7 @@ const styles = StyleSheet.create({
 		borderWidth: 1,
 		borderColor: colors.border
 	},
-	softActionButtonText: { color: colors.ink, fontSize: ds(15), fontWeight: '800' },
+	softActionButtonText: { flexShrink: 1, textAlign: 'center', color: colors.ink, fontSize: ds(15), fontWeight: '800' },
 	sosButton: {
 		width: '100%',
 		flexDirection: 'row',
@@ -1480,5 +1500,5 @@ const styles = StyleSheet.create({
 		borderWidth: 1,
 		borderColor: colors.border
 	},
-	sosButtonText: { color: colors.primary, fontSize: ds(14), fontWeight: '900' }
+	sosButtonText: { flexShrink: 1, textAlign: 'center', color: colors.primary, fontSize: ds(14), fontWeight: '900' }
 })

@@ -13,21 +13,29 @@ import { studyLessons } from '@/constants/study-lessons'
 import { useMarketContext } from '@/context/MarketContext'
 
 const sections = [
-	{ id: 'review', label: 'Review' },
+	{ id: 'review', label: 'Review due' },
 	{ id: 'create', label: 'Make cards' },
 	{ id: 'notes', label: 'Saved notes' }
 ] as const
 
 type Section = (typeof sections)[number]['id']
+const reviewTopics = studyLessons.map(({ title }) => title)
 
 export default function FlashcardsScreen() {
-	const { section: initialSection, lesson: lessonId } = useLocalSearchParams<{ section?: string; lesson?: string }>()
+	const { section: initialSection, lesson: lessonId, deckId, browse } = useLocalSearchParams<{
+		section?: string; lesson?: string; deckId?: string; browse?: string
+	}>()
 	const [section, setSection] = useState<Section>(initialSection === 'create' ? 'create' : initialSection === 'notes' ? 'notes' : 'review')
 	const [feedback, setFeedback] = useState('')
-	const { studyNotes, flashcards, dueFlashcards, createFlashcardsFromText } = useMarketContext()
+	const [savedDeckId, setSavedDeckId] = useState<string>()
+	const [browsing, setBrowsing] = useState(browse === '1')
+	const { studyNotes, flashcards, dueFlashcards, createFlashcardsFromText, isLibraryLoaded } = useMarketContext()
 
-	const reviewCount = flashcards.reduce((sum, card) => sum + card.reviews, 0)
-	const correctCount = flashcards.reduce((sum, card) => sum + card.correctReviews, 0)
+	const reviewDeckId = savedDeckId ?? deckId
+	const visibleCards = flashcards.filter((card) => reviewDeckId ? card.deckId === reviewDeckId : !card.example)
+	const dueCount = reviewDeckId ? dueFlashcards.filter((card) => card.deckId === reviewDeckId).length : dueFlashcards.length
+	const reviewCount = visibleCards.reduce((sum, card) => sum + card.reviews, 0)
+	const correctCount = visibleCards.reduce((sum, card) => sum + card.correctReviews, 0)
 	const accuracy = reviewCount ? `${Math.round((correctCount / reviewCount) * 100)}%` : '—'
 	const recentNotes = [...studyNotes].sort((a, b) => b.updatedAt - a.updatedAt).slice(0, 4)
 	const lesson = studyLessons.find(({ id }) => id === lessonId)
@@ -53,8 +61,8 @@ export default function FlashcardsScreen() {
 
 					<View style={styles.summary}>
 						{[
-							{ label: 'Due now', value: dueFlashcards.length },
-							{ label: 'Total cards', value: flashcards.length },
+							{ label: 'Due now', value: dueCount },
+							{ label: 'Total cards', value: visibleCards.length },
 							{ label: 'Accuracy', value: accuracy }
 						].map(({ label, value }) => (
 							<View key={label} style={styles.summaryItem}>
@@ -71,7 +79,7 @@ export default function FlashcardsScreen() {
 								accessibilityRole="button"
 								accessibilityState={{ selected: section === id }}
 								style={[styles.tab, section === id && styles.tabSelected]}
-								onPress={() => { setSection(id); setFeedback('') }}
+								onPress={() => { setSection(id); setFeedback(''); if (id === 'review') setBrowsing(false) }}
 							>
 								<Text style={[styles.tabLabel, section === id && styles.tabLabelSelected]}>{label}</Text>
 							</Pressable>
@@ -80,12 +88,17 @@ export default function FlashcardsScreen() {
 
 					{feedback ? <Text accessibilityLiveRegion="polite" style={styles.feedback}>{feedback}</Text> : null}
 
-					{section === 'review' && <DashboardFlashcards fullScreen />}
+					{section === 'review' && <DashboardFlashcards key={reviewDeckId} fullScreen deckId={reviewDeckId} browse={browsing} reviewTopics={reviewTopics} />}
 
-					{section === 'create' && (
-						<StudyCardCreator initialSource={lesson && { topic: `${lesson.subject} · ${lesson.title}`, text: lesson.notes }}
-							onSaved={(message, next) => { setFeedback(message); setSection(next) }} />
-					)}
+					{section === 'create' && (isLibraryLoaded ? (
+						<StudyCardCreator initialDeckId={reviewDeckId} initialSource={lesson && { topic: `${lesson.subject} · ${lesson.title}`, text: lesson.notes }}
+							onSaved={(message, next, targetDeckId) => {
+								setFeedback(message)
+								setSection(next)
+								setBrowsing(false)
+								if (targetDeckId) setSavedDeckId(targetDeckId)
+							}} />
+					) : <Text style={styles.secondaryText}>Loading your study library…</Text>)}
 
 					{section === 'notes' && (
 						<View style={styles.panel}>
@@ -107,7 +120,7 @@ export default function FlashcardsScreen() {
 												accessibilityLabel={`Make cards from ${note.title}`}
 												style={styles.decksButton}
 												onPress={() => {
-													const cards = createFlashcardsFromText(note.content, note.trackId, note.id)
+												const cards = createFlashcardsFromText(note.content, note.trackId, note.id, reviewDeckId)
 													setFeedback(cards.length ? `${cards.length} ${cards.length === 1 ? 'card' : 'cards'} added.` : 'Add more detail to this note to make cards.')
 												}}
 											>

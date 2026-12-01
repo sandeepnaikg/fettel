@@ -1,399 +1,203 @@
-import React, { useState } from 'react'
-import { View, Text, StyleSheet, ScrollView, Pressable, TextInput, Alert, ActivityIndicator, Platform } from 'react-native'
+import { useRef, useState, type ComponentProps } from 'react'
+import { Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
-import { router } from 'expo-router'
 import { Ionicons } from '@expo/vector-icons'
-import { workspaceColors as colors, workspaceHeading, workspaceShadows as shadows } from '@/constants/workspace-theme'
-import { useAppContext } from '@/context/AppContext'
-import { WorkspaceBackdrop } from '@/components/workspace-appearance'
+import * as DocumentPicker from 'expo-document-picker'
+import { File, Paths } from 'expo-file-system'
+import * as Sharing from 'expo-sharing'
+
 import { HeaderNavButton } from '@/components/header-nav-button'
+import { WorkspaceBackdrop } from '@/components/workspace-appearance'
+import { STORAGE_KEY_MARKET_STATE, restoreLocalCollections } from '@/constants/storage'
+import { workspaceColors as colors, workspaceContent, workspaceHeading } from '@/constants/workspace-theme'
+import { useAppContext } from '@/context/AppContext'
+import { prepareKnowledgeSnapshot, useMarketContext } from '@/context/MarketContext'
+import { createStudyBackup, MAX_BACKUP_BYTES, readStudyBackup } from '@/lib/study-backup'
 
-export default function BackupSyncScreen() {
-	const { lastSyncTime, syncStatus, triggerSync, exportData, importData, tasks, sessionHistory, userProfile } = useAppContext()
+type Backup = NonNullable<ReturnType<typeof readStudyBackup>>
 
-	const [importJsonText, setImportJsonText] = useState('')
-	const [showImportBox, setShowImportBox] = useState(false)
-	const [showExportBox, setShowExportBox] = useState(false)
-	const [exportedJson, setExportedJson] = useState('')
+function BackupButton({ icon, label, onPress, disabled, primary }: {
+  icon: ComponentProps<typeof Ionicons>['name']
+  label: string
+  onPress: () => void
+  disabled?: boolean
+  primary?: boolean
+}) {
+  const color = primary ? colors.onAction : colors.ink
+  return (
+    <Pressable accessibilityRole="button" onPress={onPress} disabled={disabled}
+      style={[styles.button, primary && styles.primary, disabled && styles.disabled]}>
+      <Ionicons name={icon} size={17} color={color} accessible={false} />
+      <Text style={[styles.buttonText, { color }]}>{label}</Text>
+    </Pressable>
+  )
+}
 
-	const handleSync = async () => {
-		try {
-			await triggerSync()
-			Alert.alert('Cloud Sync Complete', 'All study sessions, tasks, and blocked apps are synchronized.')
-		} catch {
-			Alert.alert('Sync Failed', 'Could not connect to the backup server. Local data is preserved.')
-		}
-	}
+export default function BackupScreen() {
+  const { isAppLoaded, getStudyProgressSnapshot, prepareStudyProgressRestore } = useAppContext()
+  const { isLibraryLoaded, exportKnowledgeSnapshot, applyPreparedKnowledgeRestore, prepareLegacyFlashcardRestore } = useMarketContext()
+  const [status, setStatus] = useState('')
+  const [running, setRunning] = useState(false)
+  const [pasteOpen, setPasteOpen] = useState(false)
+  const [text, setText] = useState('')
+  const [candidate, setCandidate] = useState<Backup | null>(null)
+  const pending = useRef(false)
+  const disabled = !isAppLoaded || !isLibraryLoaded || running
 
-	const handleExport = () => {
-		const json = exportData()
-		setExportedJson(json)
-		setShowExportBox(true)
-	}
+  const run = async (action: () => Promise<void>) => {
+    if (pending.current || disabled) return
+    pending.current = true
+    setRunning(true)
+    setStatus('')
+    try {
+      await action()
+    } catch (error) {
+      setStatus(error instanceof Error ? error.message : 'The backup operation couldn’t finish.')
+    } finally {
+      pending.current = false
+      setRunning(false)
+    }
+  }
 
-	const handleImport = async () => {
-		if (!importJsonText.trim()) {
-			Alert.alert('Empty Data', 'Please paste valid backup JSON data to import.')
-			return
-		}
-		const success = await importData(importJsonText.trim())
-		if (success) {
-			Alert.alert('Import Successful', 'Your study data and settings have been restored.')
-			setShowImportBox(false)
-			setImportJsonText('')
-		} else {
-			Alert.alert('Invalid Format', 'The provided data is not a valid Sage Mode backup JSON.')
-		}
-	}
+  const reviewBackup = (raw: string) => {
+    setCandidate(null)
+    const parsed = readStudyBackup(raw)
+    if (!parsed) {
+      setStatus('Choose a valid Sage Mode backup under 12 MB.')
+      return
+    }
+    if (parsed.knowledge) {
+      const prepared = prepareKnowledgeSnapshot(parsed.knowledge)
+      if (!prepared.ok) {
+        setStatus(prepared.message)
+        return
+      }
+    }
+    setStatus('')
+    setCandidate(parsed)
+  }
 
-	const formatLastSync = (timestamp: number | null) => {
-		if (!timestamp) return 'Never'
-		const diffMin = Math.round((Date.now() - timestamp) / 60000)
-		if (diffMin < 1) return 'Just now'
-		if (diffMin < 60) return `${diffMin}m ago`
-		const diffHours = Math.round(diffMin / 60)
-		if (diffHours < 24) return `${diffHours}h ago`
-		return new Date(timestamp).toLocaleDateString('en-US', {
-			month: 'short',
-			day: 'numeric',
-			hour: '2-digit',
-			minute: '2-digit'
-		})
-	}
+  const exportFile = () => run(async () => {
+    const contents = createStudyBackup(getStudyProgressSnapshot(), exportKnowledgeSnapshot())
+    const name = `sage-mode-backup-${new Date().toISOString().slice(0, 10)}.json`
+    if (Platform.OS === 'web') {
+      const url = URL.createObjectURL(new Blob([contents], { type: 'application/json' }))
+      const download = document.createElement('a')
+      download.href = url
+      download.download = name
+      download.click()
+      setTimeout(() => URL.revokeObjectURL(url), 1_000)
+      setStatus('Backup downloaded.')
+      return
+    }
+    if (!(await Sharing.isAvailableAsync())) throw new Error('File sharing is unavailable on this device.')
+    const file = new File(Paths.cache, name)
+    file.create({ overwrite: true })
+    file.write(contents)
+    try {
+      await Sharing.shareAsync(file.uri, { mimeType: 'application/json', UTI: 'public.json', dialogTitle: 'Save study backup' })
+    } finally {
+      try { if (file.exists) file.delete() } catch {}
+    }
+  })
 
-	return (
-		<SafeAreaView style={styles.container}>
-			<WorkspaceBackdrop />
-			<View style={styles.header}>
-				<HeaderNavButton icon="arrow-back" fallbackHref="/dashboard" />
-				<Text style={styles.headerTitle}>Backup & Sync Status</Text>
-				<View style={{ width: 42 }} />
-			</View>
+  const selectBackup = () => run(async () => {
+    const selected = await DocumentPicker.getDocumentAsync({ type: ['application/json', 'text/plain'], copyToCacheDirectory: true })
+    if (selected.canceled) return
+    const asset = selected.assets[0]
+    if (asset.size !== undefined && asset.size > MAX_BACKUP_BYTES) throw new Error('Choose a backup under 12 MB.')
+    const contents = Platform.OS === 'web'
+      ? await (asset.file ? asset.file.text() : fetch(asset.uri).then((response) => response.text()))
+      : await new File(asset.uri).text()
+    reviewBackup(contents)
+  })
 
-			<ScrollView contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false}>
-				{/* Sync Status Hero Card */}
-				<View style={styles.heroCard}>
-					<View style={styles.statusRow}>
-						<View style={styles.statusDot}>
-							<Ionicons
-								name={syncStatus === 'syncing' ? 'sync' : 'cloud-done'}
-								size={28}
-								color={colors.primary}
-							/>
-						</View>
-						<View style={styles.statusCopy}>
-							<Text style={styles.statusHeading}>
-								{syncStatus === 'syncing' ? 'Syncing with Cloud...' : 'Cloud Backup Up-to-Date'}
-							</Text>
-							<Text style={styles.statusMeta}>Last synchronized: {formatLastSync(lastSyncTime)}</Text>
-						</View>
-					</View>
+  const restore = () => run(async () => {
+    if (!candidate) return
+    const progress = candidate.progress ? prepareStudyProgressRestore(candidate.progress) : undefined
+    const entries: [string, string][] = [...(progress?.entries ?? [])]
+    let library: string | undefined
+    if (candidate.knowledge) {
+      const prepared = prepareKnowledgeSnapshot(candidate.knowledge)
+      if (!prepared.ok) throw new Error(prepared.message)
+      library = prepared.storageValue
+    } else if (candidate.legacyDecks) {
+      library = prepareLegacyFlashcardRestore(candidate.legacyDecks)
+    }
+    if (library) entries.push([STORAGE_KEY_MARKET_STATE, library])
+    try {
+      await restoreLocalCollections(entries)
+    } catch {
+      throw new Error('Couldn’t save the restored backup to this device. Free up space and try again.')
+    }
+    progress?.apply()
+    if (library) applyPreparedKnowledgeRestore(library)
+    setCandidate(null)
+    setPasteOpen(false)
+    setText('')
+    setStatus('Study backup restored on this device.')
+  })
 
-					<Pressable
-						style={[styles.syncNowBtn, syncStatus === 'syncing' && { opacity: 0.6 }]}
-						onPress={handleSync}
-						disabled={syncStatus === 'syncing'}
-					>
-						{syncStatus === 'syncing' ? (
-							<ActivityIndicator size="small" color={colors.ink} />
-						) : (
-							<Ionicons name="refresh" size={16} color={colors.ink} />
-						)}
-						<Text style={styles.syncNowBtnText}>
-							{syncStatus === 'syncing' ? 'Synchronizing...' : 'Sync Now'}
-						</Text>
-					</Pressable>
-				</View>
-
-				{/* Conflict & Diagnostics */}
-				<View style={styles.card}>
-					<Text style={styles.cardTitle}>Conflict Resolution & Integrity</Text>
-					<View style={styles.integrityRow}>
-						<View style={styles.integrityItem}>
-							<Ionicons name="checkmark-circle" size={18} color={colors.primary} />
-							<Text style={styles.integrityLabel}>0 Conflicts Detected</Text>
-						</View>
-						<View style={styles.integrityItem}>
-							<Ionicons name="shield-checkmark" size={18} color={colors.primary} />
-							<Text style={styles.integrityLabel}>End-to-End Encrypted</Text>
-						</View>
-					</View>
-					<Text style={styles.integrityNote}>
-						Local state ({tasks.length} tasks, {sessionHistory.length} sessions,{' '}
-						{userProfile.email || 'guest'}) matches server checkpoint. Automatic background snapshots occur after every focus session.
-					</Text>
-				</View>
-
-				{/* Export & Import Data */}
-				<View style={styles.card}>
-					<Text style={styles.cardTitle}>Data Portability</Text>
-					<Text style={styles.cardDesc}>
-						Export your entire study history, flashcards, and preferences as an open JSON file, or restore a backup from another device.
-					</Text>
-
-					<View style={styles.portabilityRow}>
-						<Pressable style={styles.exportBtn} onPress={handleExport}>
-							<Ionicons name="download-outline" size={18} color={colors.ink} />
-							<Text style={styles.exportBtnText}>Export JSON</Text>
-						</Pressable>
-
-						<Pressable style={styles.importBtn} onPress={() => setShowImportBox((prev) => !prev)}>
-							<Ionicons name="cloud-upload-outline" size={18} color={colors.ink} />
-							<Text style={styles.importBtnText}>Import Backup</Text>
-						</Pressable>
-					</View>
-				</View>
-
-				{/* Export Preview Area */}
-				{showExportBox && (
-					<View style={styles.card}>
-						<View style={styles.exportHeader}>
-							<Text style={styles.cardTitle}>Exported JSON Payload</Text>
-							<Pressable onPress={() => setShowExportBox(false)}>
-								<Ionicons name="close" size={18} color={colors.inkSoft} />
-							</Pressable>
-						</View>
-						<TextInput
-							style={styles.jsonBox}
-							value={exportedJson}
-							editable={false}
-							multiline
-							numberOfLines={8}
-						/>
-						<Pressable
-							style={styles.copyBtn}
-							onPress={() => {
-								Alert.alert('JSON Export Ready', 'You can copy this text to store in your private notes or cloud vault.')
-							}}
-						>
-							<Ionicons name="copy-outline" size={16} color={colors.ink} />
-							<Text style={styles.copyBtnText}>Copy JSON Data</Text>
-						</Pressable>
-					</View>
-				)}
-
-				{/* Import Box */}
-				{showImportBox && (
-					<View style={styles.card}>
-						<Text style={styles.cardTitle}>Paste Backup JSON</Text>
-						<TextInput
-							style={styles.jsonBox}
-							placeholder="Paste valid Sage Mode backup JSON here..."
-							placeholderTextColor={colors.inkSoft}
-							value={importJsonText}
-							onChangeText={setImportJsonText}
-							multiline
-							numberOfLines={6}
-						/>
-						<Pressable style={styles.restoreBtn} onPress={handleImport}>
-							<Ionicons name="checkmark" size={16} color={colors.ink} />
-							<Text style={styles.restoreBtnText}>Validate & Restore Data</Text>
-						</Pressable>
-					</View>
-				)}
-			</ScrollView>
-		</SafeAreaView>
-	)
+  return (
+    <SafeAreaView style={styles.root}>
+      <WorkspaceBackdrop />
+      <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
+        <View style={styles.header}>
+          <HeaderNavButton icon="arrow-back" fallbackHref="/settings" />
+          <Text accessibilityRole="header" style={styles.title}>Local backup</Text>
+        </View>
+        <View style={styles.card}>
+          <Text accessibilityRole="header" style={styles.heading}>Save your study work</Text>
+          <Text style={styles.body}>Export tasks, focus history, exam progress, notes, decks and card reviews to a JSON file. The file can contain personal study material, so store it somewhere private.</Text>
+          <Text style={styles.body}>You choose where the file goes. Backup files exclude sign-in details, Tara conversations and recording files.</Text>
+          <BackupButton icon="download-outline" label="Export backup file" onPress={() => { void exportFile() }} disabled={disabled} primary />
+        </View>
+        <View style={styles.card}>
+          <Text accessibilityRole="header" style={styles.heading}>Restore a backup</Text>
+          <Text style={styles.body}>Choose a Sage Mode backup and check what it contains before restoring. Export a current backup first if you want to keep both copies.</Text>
+          <BackupButton icon="folder-open-outline" label="Choose backup file" onPress={() => { void selectBackup() }} disabled={disabled} />
+          <BackupButton icon="clipboard-outline" label={pasteOpen ? 'Hide JSON input' : 'Paste backup JSON'}
+            onPress={() => setPasteOpen(!pasteOpen)} disabled={disabled} />
+          {pasteOpen && (
+            <>
+              <TextInput accessibilityLabel="Backup JSON" placeholder="Paste backup JSON" placeholderTextColor={colors.inkSoft}
+                style={styles.input} value={text} onChangeText={(next) => { setText(next); setCandidate(null) }} editable={!running} multiline />
+              <BackupButton icon="checkmark-outline" label="Check backup" onPress={() => reviewBackup(text.trim())} disabled={disabled || !text.trim()} />
+            </>
+          )}
+        </View>
+        {candidate && (
+          <View style={styles.card}>
+            <Text accessibilityRole="header" style={styles.heading}>Ready to restore</Text>
+            {candidate.progress && (
+              <Text style={styles.body}>{candidate.progress.tasks.length} tasks and {candidate.progress.sessionHistory.length} days of focus history.</Text>
+            )}
+            <Text style={styles.body}>{candidate.legacyDecks
+              ? 'Your progress will replace the matching data on this device. Older decks will be added to your current library.'
+              : candidate.progress
+                ? 'This will replace the study progress and library on this device with the contents of the backup.'
+                : 'This will replace the study library on this device with the contents of the backup.'}</Text>
+            <BackupButton icon="checkmark-outline" label={running ? 'Restoring…' : 'Restore backup'} onPress={() => { void restore() }} disabled={disabled} primary />
+            <BackupButton icon="close-outline" label="Cancel restore" onPress={() => setCandidate(null)} disabled={running} />
+          </View>
+        )}
+        {!!status && <Text accessibilityLiveRegion="polite" style={styles.body}>{status}</Text>}
+      </ScrollView>
+    </SafeAreaView>
+  )
 }
 
 const styles = StyleSheet.create({
-	container: {
-		flex: 1,
-		backgroundColor: colors.canvas
-	},
-	header: {
-		flexDirection: 'row',
-		alignItems: 'center',
-		justifyContent: 'space-between',
-		paddingHorizontal: 20,
-		paddingTop: 8,
-		paddingBottom: 12
-	},
-	headerTitle: {
-		...workspaceHeading,
-		fontSize: 26,
-		lineHeight: 32
-	},
-	scrollContent: {
-		paddingHorizontal: 20,
-		paddingTop: 12,
-		paddingBottom: 48,
-		gap: 14
-	},
-	heroCard: {
-		backgroundColor: colors.surface,
-		borderRadius: 24,
-		borderWidth: 1,
-		borderColor: colors.border,
-		padding: 20,
-		...shadows.soft
-	},
-	statusRow: {
-		flexDirection: 'row',
-		alignItems: 'center',
-		gap: 14,
-		marginBottom: 16
-	},
-	statusDot: {
-		width: 54,
-		height: 54,
-		borderRadius: 27,
-		backgroundColor: colors.surfaceSoft,
-		alignItems: 'center',
-		justifyContent: 'center'
-	},
-	statusCopy: {
-		flex: 1
-	},
-	statusHeading: {
-		fontSize: 16,
-		fontWeight: '800',
-		color: colors.ink
-	},
-	statusMeta: {
-		fontSize: 12,
-		color: colors.inkSoft,
-		marginTop: 3
-	},
-	syncNowBtn: {
-		flexDirection: 'row',
-		alignItems: 'center',
-		justifyContent: 'center',
-		gap: 8,
-		backgroundColor: colors.surfaceRaised,
-		paddingVertical: 14,
-		borderRadius: 16,
-		...shadows.soft
-	},
-	syncNowBtnText: {
-		fontSize: 14,
-		fontWeight: '800',
-		color: colors.ink
-	},
-	card: {
-		backgroundColor: colors.surface,
-		borderRadius: 20,
-		borderWidth: 1,
-		borderColor: colors.border,
-		padding: 18,
-		...shadows.soft
-	},
-	cardTitle: {
-		fontSize: 16,
-		fontWeight: '800',
-		color: colors.ink,
-		marginBottom: 6
-	},
-	cardDesc: {
-		fontSize: 13,
-		color: colors.inkSoft,
-		lineHeight: 19,
-		marginBottom: 14
-	},
-	integrityRow: {
-		flexDirection: 'row',
-		gap: 16,
-		marginVertical: 10,
-		flexWrap: 'wrap'
-	},
-	integrityItem: {
-		flexDirection: 'row',
-		alignItems: 'center',
-		gap: 6
-	},
-	integrityLabel: {
-		fontSize: 13,
-		fontWeight: '700',
-		color: colors.ink
-	},
-	integrityNote: {
-		fontSize: 12,
-		color: colors.inkSoft,
-		lineHeight: 18,
-		marginTop: 6
-	},
-	portabilityRow: {
-		flexDirection: 'row',
-		gap: 10
-	},
-	exportBtn: {
-		flex: 1,
-		flexDirection: 'row',
-		alignItems: 'center',
-		justifyContent: 'center',
-		gap: 6,
-		backgroundColor: colors.surfaceSoft,
-		borderWidth: 1,
-		borderColor: colors.border,
-		borderRadius: 14,
-		paddingVertical: 13
-	},
-	exportBtnText: {
-		fontSize: 13,
-		fontWeight: '800',
-		color: colors.ink
-	},
-	importBtn: {
-		flex: 1,
-		flexDirection: 'row',
-		alignItems: 'center',
-		justifyContent: 'center',
-		gap: 6,
-		backgroundColor: colors.surface,
-		borderWidth: 1,
-		borderColor: colors.border,
-		borderRadius: 14,
-		paddingVertical: 13
-	},
-	importBtnText: {
-		fontSize: 13,
-		fontWeight: '700',
-		color: colors.ink
-	},
-	exportHeader: {
-		flexDirection: 'row',
-		alignItems: 'center',
-		justifyContent: 'space-between',
-		marginBottom: 8
-	},
-	jsonBox: {
-		backgroundColor: colors.canvas,
-		borderWidth: 1,
-		borderColor: colors.border,
-		borderRadius: 12,
-		padding: 10,
-		fontSize: 11,
-		fontFamily: Platform.OS === 'ios' ? 'Menlo' : 'monospace',
-		color: colors.ink,
-		marginBottom: 10,
-		textAlignVertical: 'top'
-	},
-	copyBtn: {
-		flexDirection: 'row',
-		alignItems: 'center',
-		justifyContent: 'center',
-		gap: 6,
-		backgroundColor: colors.surfaceSoft,
-		borderRadius: 12,
-		paddingVertical: 10
-	},
-	copyBtnText: {
-		fontSize: 13,
-		fontWeight: '700',
-		color: colors.ink
-	},
-	restoreBtn: {
-		flexDirection: 'row',
-		alignItems: 'center',
-		justifyContent: 'center',
-		gap: 6,
-		backgroundColor: colors.surfaceRaised,
-		borderRadius: 14,
-		paddingVertical: 12
-	},
-	restoreBtnText: {
-		fontSize: 13,
-		fontWeight: '800',
-		color: colors.ink
-	}
+  root: { flex: 1, backgroundColor: colors.canvas },
+  content: { ...workspaceContent, gap: 15 },
+  header: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  title: { ...workspaceHeading, flex: 1, fontSize: 30, lineHeight: 37 },
+  card: { backgroundColor: colors.surface, borderRadius: 22, borderWidth: 1, borderColor: colors.border, padding: 16, gap: 10 },
+  heading: { ...workspaceHeading, fontSize: 23, lineHeight: 29 },
+  body: { fontSize: 14, lineHeight: 20, color: colors.inkSoft },
+  button: { minHeight: 46, borderRadius: 15, backgroundColor: colors.surfaceRaised, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, paddingHorizontal: 12 },
+  primary: { backgroundColor: colors.action },
+  disabled: { opacity: 0.5 },
+  buttonText: { fontWeight: '700', fontSize: 14 },
+  input: { minHeight: 100, color: colors.ink, backgroundColor: colors.canvas, borderColor: colors.border, borderWidth: 1, borderRadius: 12, padding: 10, textAlignVertical: 'top' },
 })

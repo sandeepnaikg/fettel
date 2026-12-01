@@ -136,6 +136,14 @@ export default function OnboardingScreen() {
 				<Pressable onPress={handleSkip} style={styles.skipWrap}>
 					<Text style={styles.skipText}>Skip</Text>
 				</Pressable>
+
+				<Pressable
+					accessibilityRole="link"
+					onPress={() => router.push('/revision-challenge')}
+					style={styles.challengeLink}
+				>
+					<Text style={styles.challengeLinkText}>Try a free 5-minute Biology challenge</Text>
+				</Pressable>
 			</View>
 		</View>
 	)
@@ -244,5 +252,16 @@ const styles = createCompactStyles({
 		textDecorationLine: 'underline',
 		textDecorationColor: '#a0a0a0',
 		fontWeight: '400'
-	}
+	},
+	challengeLink: {
+		minHeight: 44,
+		justifyContent: 'center',
+		paddingHorizontal: 5,
+	},
+	challengeLinkText: {
+		textAlign: 'center',
+		color: '#2e5545',
+		fontSize: 14,
+		fontWeight: '700',
+	},
 } satisfies Record<string, TextStyle | ViewStyle>)

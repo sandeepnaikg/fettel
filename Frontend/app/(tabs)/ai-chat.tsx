@@ -54,7 +54,9 @@ export default function TaraScreen() {
   const available = capabilities?.providers ?? []
   const provider = available.includes(preferred) ? preferred : available[0]
   const providerLabel = taraProviders.find(({ id }) => id === provider)?.label
-  const ageRestricted = session?.user.ageBand === '13-15'
+  const adultPreview = capabilities?.minimumAge === 18
+  const ageRestricted = session?.user.ageBand === '13-15' || (adultPreview && session?.user.ageBand === '16-17')
+  const ageMessage = adultPreview ? 'This hosted Tara pilot is available from age 18.' : 'Tara chat is available from age 16.'
   const composerInset = keyboardVisible ? 9 : workspaceTabBarHeight + Math.max(8, insets.bottom) + 9
 
   useEffect(() => {
@@ -73,9 +75,9 @@ export default function TaraScreen() {
       setCapabilities(result)
       setConnectionError('')
       setError((current) => current === 'Checking Tara…' ? '' : current)
-    }).catch(() => {
+    }).catch((issue) => {
       if (!cancelled) {
-        setConnectionError('Tara is unavailable right now. Your draft is still here.')
+        setConnectionError(issue instanceof TaraApiError ? issue.message : 'Tara is unavailable right now. Your draft is still here.')
         setError((current) => current === 'Checking Tara…' ? '' : current)
       }
     }).finally(() => clearTimeout(timeout))
@@ -103,7 +105,7 @@ export default function TaraScreen() {
   const send = async (verifiedAge?: TaraAgeBand) => {
     const text = draft.trim()
     if (!text || request.current) return
-    if (ageRestricted) { setError('Tara chat is available from age 16.'); return }
+    if (ageRestricted) { setError(ageMessage); return }
     const controller = new AbortController()
     request.current = controller
     const timeout = setTimeout(() => controller.abort(), 65_000)
@@ -129,6 +131,10 @@ export default function TaraScreen() {
         if (!age) { setAgeGate('send'); return }
         currentSession = await startTaraPreviewSession(age, controller.signal, previous)
         setSession(currentSession)
+      }
+      if (availableModels.minimumAge === 18 && currentSession.user.ageBand !== 'adult') {
+        setError('This hosted Tara pilot is available from age 18.')
+        return
       }
       if (currentSession.user.ageBand === '13-15') {
         setError('Tara chat is available from age 16.')
@@ -304,6 +310,7 @@ export default function TaraScreen() {
               value={draft} onChangeText={setDraft} multiline maxLength={2000} editable={!pending} style={styles.input} />
             <View style={styles.controls}>
               {active && <TaraVoiceButton disabled={!!pending || ageRestricted} session={session} online={!!capabilities?.transcription}
+                recordingDestination={capabilities?.localPreview ? 'the Mac running the local preview' : capabilities?.providers.includes('gemini') ? 'Google Gemini' : 'OpenAI'}
                 onRetry={requestVoiceAccess} renewSession={renewVoiceSession} onDraft={(text) => {
                 setDraft((current) => [current.trim(), text.trim()].filter(Boolean).join(' ').slice(0, 2000))
               }} />}

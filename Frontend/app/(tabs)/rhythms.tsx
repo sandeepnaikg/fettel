@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react'
+import React, { useEffect, useMemo, useRef, useState } from 'react'
 import { createCompactStyles } from '@/constants/compact'
 import {
 	View,
@@ -15,16 +15,20 @@ import {
 } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
 import { Ionicons } from '@expo/vector-icons'
-import { router } from 'expo-router'
+import { router, useLocalSearchParams } from 'expo-router'
 import { LinearGradient } from 'expo-linear-gradient'
 
 import { workspaceColors as colors, workspaceContent, workspaceGradients, workspaceHeading, workspaceShadows as shadows } from '@/constants/workspace-theme'
 import { DEFAULT_TRACK_ID, LEARNING_TRACKS, type LearningTrackId } from '@/constants/learning'
-import { generateAIBreakdown, type BreakdownSource } from '@/lib/ai-breakdown'
-import { useAppContext } from '../../context/AppContext'
+import { generateAIBreakdown, type BreakdownResult } from '@/lib/ai-breakdown'
+import { useAppContext, type Task } from '../../context/AppContext'
+import { useMarketContext } from '../../context/MarketContext'
 import { WorkspaceBackdrop } from '@/components/workspace-appearance'
 import { WorkspaceHeaderActions } from '@/components/workspace-header-actions'
 import { SectionAccordion } from '@/components/section-accordion'
+import { TakeResetShortcut } from '@/components/take-reset-shortcut'
+import { AgeGateModal } from '@/components/age-gate-modal'
+import { fetchTaraCapabilities, readTaraSession, startTaraPreviewSession, type TaraAgeBand } from '@/lib/tara-api'
 
 type RoutineItem = {
 	id: string
@@ -32,6 +36,15 @@ type RoutineItem = {
 	time: string
 	active: boolean
 	icon: React.ComponentProps<typeof Ionicons>['name']
+}
+
+type RhythmView = 'overview' | 'planner' | 'tasks'
+
+type PlannerPreview = {
+	breakdown: BreakdownResult
+	savedCount: number
+	alreadySaved: boolean
+	reviewDeckId?: string
 }
 
 const INITIAL_ROUTINES: RoutineItem[] = [
@@ -64,15 +77,25 @@ function getRoutineDescription(title: string) {
 
 export default function RoutinesScreen() {
 	const { tasks, addTask, toggleTaskCompletion } = useAppContext()
+	const { savePlannerCards } = useMarketContext()
+	const { queue } = useLocalSearchParams<{ queue?: string }>()
 
 	const [routines, setRoutines] = useState(INITIAL_ROUTINES)
 	const [taskInput, setTaskInput] = useState('')
-	const [rhythmView, setRhythmView] = useState<'overview' | 'planner' | 'tasks'>('overview')
+	const [studyNotes, setStudyNotes] = useState('')
+	const [selection, setSelection] = useState<{ request?: string; view: RhythmView }>({ view: 'overview' })
+	const rhythmView = selection.request === queue ? selection.view : queue ? 'tasks' : 'overview'
+	const setRhythmView = (view: RhythmView) => setSelection({ request: queue, view })
 	const [selectedTrackId, setSelectedTrackId] = useState<LearningTrackId>(DEFAULT_TRACK_ID)
 	const [isBreakingDown, setIsBreakingDown] = useState(false)
-	const [aiSteps, setAiSteps] = useState<string[]>([])
-	const [aiSource, setAiSource] = useState<BreakdownSource | 'manual'>('manual')
-	const [aiNote, setAiNote] = useState('')
+	const [preview, setPreview] = useState<PlannerPreview>()
+	const [plannerError, setPlannerError] = useState('')
+	const [showAgeGate, setShowAgeGate] = useState(false)
+	const activeRequest = useRef<symbol | null>(null)
+
+	useEffect(() => () => {
+		activeRequest.current = null
+	}, [])
 
 	const selectedTrack = useMemo(
 		() => LEARNING_TRACKS.find((track) => track.id === selectedTrackId) ?? LEARNING_TRACKS[0],
@@ -83,34 +106,90 @@ export default function RoutinesScreen() {
 	const activeRoutineCount = useMemo(() => routines.filter((routine) => routine.active).length, [routines])
 	const nextTaskPreview = pendingTasks[0]?.title ?? 'No task queued yet'
 
+	const startFocus = (task: Task) => {
+		router.push({
+			pathname: '/pomodoro',
+			params: { start: String(Date.now()), minutes: String(task.durationMinutes), subject: task.title, taskId: task.id }
+		})
+	}
+
 	const toggleRoutine = (id: string) => {
 		setRoutines((prev) =>
 			prev.map((routine) => (routine.id === id ? { ...routine, active: !routine.active } : routine))
 		)
 	}
 
-	const handleBreakDown = async () => {
+	const resetPlannerPreview = () => {
+		activeRequest.current = null
+		setIsBreakingDown(false)
+		setPreview(undefined)
+		setPlannerError('')
+	}
+
+	const handleBreakDown = async (verifiedAge?: TaraAgeBand) => {
+		if (activeRequest.current) return
 		const cleaned = taskInput.trim()
 		if (!cleaned) {
 			Alert.alert('Add a topic first', 'Type a chapter or topic before using AI breakdown.')
 			return
 		}
 
+		const request = Symbol()
+		activeRequest.current = request
 		setIsBreakingDown(true)
+		setPreview(undefined)
+		setPlannerError('')
 		try {
-			const result = await generateAIBreakdown({
+			if (!await readTaraSession()) {
+				const controller = new AbortController()
+				const timeout = setTimeout(() => controller.abort(), 8000)
+				try {
+					const capabilities = await fetchTaraCapabilities(controller.signal).catch(() => undefined)
+					if (activeRequest.current !== request) return
+					if (capabilities?.localPreview && capabilities.providers.length) {
+						if (!verifiedAge) {
+							setShowAgeGate(true)
+							return
+						}
+						if (verifiedAge === '13-15') {
+							setPlannerError('Live Tara planning is available from age 16. You can still add your task.')
+							return
+						}
+						await startTaraPreviewSession(verifiedAge, controller.signal)
+					}
+				} finally {
+					clearTimeout(timeout)
+				}
+			}
+			if (activeRequest.current !== request) return
+			const breakdown = await generateAIBreakdown({
 				task: cleaned,
+				studyNotes: studyNotes.trim(),
+				includeStudyCards: true,
 				trackId: selectedTrackId,
 				objective: selectedTrack.goal,
 				durationMinutes: 30,
 				maxSteps: 5
 			})
-
-			setAiSteps(result.steps)
-			setAiSource(result.source)
-			setAiNote(result.note)
+			if (activeRequest.current !== request) return
+			const saved = breakdown.cardBatch
+				? savePlannerCards(breakdown.cardBatch, selectedTrackId)
+				: undefined
+			setPreview({
+				breakdown,
+				savedCount: saved?.added.length ?? 0,
+				alreadySaved: saved?.alreadySaved ?? false,
+				reviewDeckId: saved?.deckId
+			})
+		} catch {
+			if (activeRequest.current === request) {
+				setPlannerError('The planner hit a problem. Your task and notes are still here. Try again.')
+			}
 		} finally {
-			setIsBreakingDown(false)
+			if (activeRequest.current === request) {
+				activeRequest.current = null
+				setIsBreakingDown(false)
+			}
 		}
 	}
 
@@ -123,44 +202,54 @@ export default function RoutinesScreen() {
 			notes: `Added from Rhythm (${selectedTrack.label}).`
 		})
 		setTaskInput('')
-		setAiSteps([])
-		setAiSource('manual')
-		setAiNote('')
+		setStudyNotes('')
+		resetPlannerPreview()
 	}
 
 	const handleAddBreakdownTasks = () => {
 		const cleaned = taskInput.trim()
-		if (!cleaned || aiSteps.length === 0) {
+		const breakdown = preview?.breakdown
+		if (!cleaned || !breakdown?.steps.length) {
 			Alert.alert('Generate first', 'Create an AI breakdown before adding plan tasks.')
 			return
 		}
 
+		const source = breakdown.source === 'ai' ? 'ai' : 'manual'
 		addTask(cleaned, 'High Priority', 45, {
-			source: 'ai',
-			breakdownSteps: aiSteps,
-			notes: `${aiNote} Track: ${selectedTrack.label}`
+			source,
+			breakdownSteps: breakdown.steps,
+			notes: `${breakdown.note} Track: ${selectedTrack.label}`,
+			reviewDeckId: preview?.reviewDeckId
 		})
 
-		aiSteps.forEach((step, index) => {
+		breakdown.steps.forEach((step, index) => {
 			addTask(`${index + 1}. ${step}`, 'Medium Priority', 20, {
-				source: 'ai',
+				source,
 				notes: `Sub-task from: ${cleaned}`
 			})
 		})
 
 		setTaskInput('')
-		setAiSteps([])
-		setAiSource('manual')
-		setAiNote('')
+		setStudyNotes('')
+		resetPlannerPreview()
 	}
 
 	return (
 		<SafeAreaView style={styles.container}>
 			<WorkspaceBackdrop />
+			<AgeGateModal
+				visible={showAgeGate}
+				onClose={() => setShowAgeGate(false)}
+				onVerified={(_, age) => {
+					setShowAgeGate(false)
+					void handleBreakDown(age)
+				}}
+			/>
 			<ScrollView
 				contentContainerStyle={styles.scrollContent}
 				showsVerticalScrollIndicator={false}
 				scrollEventThrottle={16}
+				keyboardShouldPersistTaps="handled"
 			>
 				<View style={styles.header}>
 					<View style={styles.headerRow}>
@@ -197,6 +286,10 @@ export default function RoutinesScreen() {
 					>
 						<Text style={[styles.viewChipText, rhythmView === 'tasks' && styles.viewChipTextActive]}>Tasks</Text>
 					</Pressable>
+				</View>
+
+				<View style={styles.resetShortcut}>
+					<TakeResetShortcut source="rhythms" />
 				</View>
 
 				{rhythmView === 'overview' && (
@@ -272,9 +365,7 @@ export default function RoutinesScreen() {
 											style={[styles.trackChip, isActive && styles.trackChipActive]}
 											onPress={() => {
 												setSelectedTrackId(track.id)
-												setAiSteps([])
-												setAiSource('manual')
-												setAiNote('')
+												resetPlannerPreview()
 											}}
 										>
 											<Text style={[styles.trackChipText, isActive && styles.trackChipTextActive]}>
@@ -411,31 +502,47 @@ export default function RoutinesScreen() {
 								colors={workspaceGradients.card}
 								style={[StyleSheet.absoluteFill, { borderRadius: 24 }]}
 							/>
-							<Text style={styles.inputEyebrow}>REAL AI TASK BREAKDOWN</Text>
+							<Text style={styles.inputEyebrow}>AI STUDY PLANNER</Text>
 							<Text style={styles.inputSubtitle}>Current track: {selectedTrack.label}</Text>
 							<TextInput
 								style={styles.textInput}
-								placeholder={`e.g., Revise ${selectedTrack.label} chapter 3...`}
+								accessibilityLabel="Study task or topic"
+								placeholder="e.g., Revise osmosis for GCSE Biology"
 								placeholderTextColor={colors.inkSoft}
 								value={taskInput}
+								maxLength={240}
 								onChangeText={(value) => {
 									setTaskInput(value)
-									setAiSteps([])
-									setAiSource('manual')
-									setAiNote('')
+									resetPlannerPreview()
+								}}
+							/>
+							<TextInput
+								accessibilityLabel="Optional study notes"
+								style={[styles.textInput, styles.notesInput]}
+								placeholder="Paste a short excerpt from your notes (optional)"
+								placeholderTextColor={colors.inkSoft}
+								value={studyNotes}
+								multiline
+								maxLength={900}
+								onChangeText={(value) => {
+									setStudyNotes(value)
+									resetPlannerPreview()
 								}}
 							/>
 							<View style={styles.inputActionRow}>
-								<Pressable style={styles.addBtn} onPress={handleRegularAdd}>
+								<Pressable accessibilityRole="button" style={styles.addBtn} onPress={handleRegularAdd}>
 									<Text style={styles.addBtnText}>Add Task</Text>
 								</Pressable>
-								<Pressable style={styles.aiBtn} onPress={handleBreakDown} disabled={isBreakingDown}>
+								<Pressable accessibilityRole="button" accessibilityState={{ busy: isBreakingDown }} style={styles.aiBtn} onPress={() => void handleBreakDown()} disabled={isBreakingDown}>
 									<LinearGradient
 										colors={workspaceGradients.button}
 										style={[StyleSheet.absoluteFill, { borderRadius: 14 }]}
 									/>
 									{isBreakingDown ? (
-										<ActivityIndicator size="small" color={colors.onAction} />
+										<>
+											<ActivityIndicator size="small" color={colors.onAction} />
+											<Text style={styles.aiBtnText}>Planning…</Text>
+										</>
 									) : (
 										<>
 											<Ionicons name="sparkles" size={14} color={colors.onAction} />
@@ -444,21 +551,23 @@ export default function RoutinesScreen() {
 									)}
 								</Pressable>
 							</View>
+							{isBreakingDown ? <Text accessibilityLiveRegion="polite" style={styles.plannerStatus}>Tara is preparing your plan and study cards.</Text> : null}
+							{plannerError ? <Text accessibilityRole="alert" style={styles.plannerStatus}>{plannerError}</Text> : null}
 						</View>
 
-						{aiSteps.length > 0 && (
+						{preview && preview.breakdown.steps.length > 0 && (
 							<View style={styles.aiPreviewCard}>
 								<View style={styles.aiPreviewHeader}>
 									<View style={styles.aiPreviewHeaderLeft}>
 										<Ionicons name="flash-outline" size={18} color={colors.primary} />
-										<Text style={styles.aiPreviewTitle}>AI plan ready</Text>
+										<Text style={styles.aiPreviewTitle}>{preview.breakdown.source === 'ai' ? 'Study plan ready' : 'Suggested plan'}</Text>
 									</View>
-									<Text style={styles.aiSourceText}>{aiSource === 'ai' ? 'Live AI' : 'Fallback'}</Text>
+									<Text style={styles.aiSourceText}>{preview.breakdown.source === 'ai' ? 'Live AI' : 'Offline'}</Text>
 								</View>
-								<Text style={styles.aiPreviewBody}>{aiNote}</Text>
+								<Text style={styles.aiPreviewBody}>{preview.breakdown.note}</Text>
 
 								<View style={styles.aiStepsList}>
-									{aiSteps.map((step, index) => (
+									{preview.breakdown.steps.map((step, index) => (
 										<View key={`${step}-${index}`} style={styles.aiStepRow}>
 											<View style={styles.aiStepIndexWrap}>
 												<Text style={styles.aiStepIndex}>{index + 1}</Text>
@@ -467,6 +576,41 @@ export default function RoutinesScreen() {
 										</View>
 									))}
 								</View>
+
+								{preview.savedCount > 0 || preview.alreadySaved ? (
+									<Pressable
+										accessibilityRole="button"
+										style={styles.savedCardsButton}
+										onPress={() => router.push({
+											pathname: '/flashcards',
+											params: preview.reviewDeckId ? { deckId: preview.reviewDeckId } : {}
+										})}
+									>
+										<Ionicons name="layers-outline" size={19} color={colors.primary} />
+										<View style={styles.savedCardsCopy}>
+											<Text style={styles.savedCardsTitle}>
+												{preview.savedCount > 0
+													? `${preview.savedCount} ${preview.savedCount === 1 ? 'study card' : 'study cards'} saved`
+													: 'Study cards already in your library'}
+											</Text>
+											<Text style={styles.savedCardsDetail}>
+												{preview.breakdown.cardBatch?.source === 'notes' ? 'From your notes · '
+													: preview.breakdown.cardBatch?.source === 'lesson' ? 'From an in-app lesson · '
+														: 'AI-generated · '}
+												Review study cards
+											</Text>
+										</View>
+										<Ionicons name="chevron-forward" size={15} color={colors.primary} />
+									</Pressable>
+								) : (
+									<Text style={styles.aiPreviewBody}>
+										{preview.breakdown.cardBatch
+											? 'The cards could not be saved. Try again.'
+											: preview.breakdown.source === 'ai'
+												? 'Add a specific revision topic or paste your notes to make study cards.'
+												: 'Live AI is unavailable. You can still add these suggested steps to your tasks.'}
+									</Text>
+								)}
 
 								<Pressable style={styles.addPlanButton} onPress={handleAddBreakdownTasks}>
 									<Ionicons name="add-circle-outline" size={16} color={colors.ink} />
@@ -491,23 +635,30 @@ export default function RoutinesScreen() {
 									{index !== pendingTasks.length - 1 && <View style={styles.timelineTaskLine} />}
 								</View>
 
-								<Pressable
-									style={styles.taskItemCard}
-									onPress={() => toggleTaskCompletion(task.id)}
-								>
+								<View style={styles.taskItemCard}>
 									<LinearGradient
 										colors={workspaceGradients.card}
 										style={[StyleSheet.absoluteFill, { borderRadius: 16 }]}
 									/>
-									<Ionicons name="ellipse-outline" size={20} color={colors.inkSoft} />
-									<View style={styles.taskTextCol}>
-										<Text style={styles.taskItemTitle}>{task.title}</Text>
-										<Text style={styles.taskItemMeta}>
-											{task.durationMinutes}m
-											{task.breakdownSteps?.length ? ` • ${task.breakdownSteps.length} AI steps` : ''}
-										</Text>
-									</View>
-								</Pressable>
+									<Pressable accessibilityRole="button" accessibilityLabel={`Complete ${task.title}`}
+										style={styles.taskComplete} onPress={() => toggleTaskCompletion(task.id)}>
+										<Ionicons name="ellipse-outline" size={20} color={colors.inkSoft} />
+										<View style={styles.taskTextCol}>
+											<Text style={styles.taskItemTitle}>{task.title}</Text>
+											<Text style={styles.taskItemMeta}>
+												{task.durationMinutes}m
+												{task.breakdownSteps?.length ? ` • ${task.breakdownSteps.length} steps` : ''}
+											</Text>
+											{task.dueDate && task.scheduledTime && (
+												<Text style={styles.taskItemMeta}>{task.dueDate.split('-').reverse().join('/')} · {task.scheduledTime}</Text>
+											)}
+										</View>
+									</Pressable>
+									<Pressable accessibilityRole="button" accessibilityLabel={`Start focus for ${task.title}`}
+										style={styles.taskStart} onPress={() => startFocus(task)}>
+										<Ionicons name="play" size={16} color={colors.onAction} />
+									</Pressable>
+								</View>
 							</View>
 						))}
 
@@ -977,6 +1128,9 @@ const styles = createCompactStyles({
 		borderColor: colors.border
 	},
 	inputActionRow: { flexDirection: 'row', gap: 10 },
+	notesInput: { height: 'auto', minHeight: 70, paddingVertical: 12, textAlignVertical: 'top', fontSize: 14 },
+	plannerStatus: { color: colors.inkSoft, fontSize: 13, lineHeight: 19, marginTop: 12 },
+	resetShortcut: { marginBottom: 16 },
 	addBtn: {
 		flex: 0.34,
 		backgroundColor: colors.surfaceRaised,
@@ -1044,6 +1198,13 @@ const styles = createCompactStyles({
 		marginBottom: 10
 	},
 	aiStepsList: { gap: 8, marginBottom: 12 },
+	savedCardsButton: {
+		flexDirection: 'row', alignItems: 'center', gap: 10, padding: 12, marginBottom: 12,
+		backgroundColor: colors.surfaceSoft, borderWidth: 1, borderColor: colors.border, borderRadius: 12
+	},
+	savedCardsCopy: { flex: 1 },
+	savedCardsTitle: { color: colors.ink, fontSize: 14, fontWeight: '800' },
+	savedCardsDetail: { color: colors.inkSoft, fontSize: 12, marginTop: 3 },
 	aiStepRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 8 },
 	aiStepIndexWrap: {
 		width: 22,
@@ -1079,6 +1240,8 @@ const styles = createCompactStyles({
 		marginBottom: 12,
 		overflow: 'hidden'
 	},
+	taskComplete: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 44 },
+	taskStart: { minWidth: 44, minHeight: 44, borderRadius: 22, backgroundColor: colors.action, alignItems: 'center', justifyContent: 'center' },
 	taskTextCol: { flex: 1 },
 	taskItemTitle: { color: colors.ink, fontSize: 15, fontWeight: '600', marginBottom: 2 },
 	taskItemMeta: { color: colors.inkSoft, fontSize: 13, fontWeight: '700' },

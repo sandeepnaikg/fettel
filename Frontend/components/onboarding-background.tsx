@@ -16,7 +16,5 @@ export function OnboardingBackground() {
 }
 
 const styles = StyleSheet.create({
-  fill: {
-    ...StyleSheet.absoluteFillObject,
-  },
+  fill: StyleSheet.absoluteFill,
 });

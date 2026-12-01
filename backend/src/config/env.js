@@ -1,7 +1,7 @@
 ﻿module.exports = {
   env: {
     nodeEnv: process.env.NODE_ENV || 'development',
-    port: Number(process.env.APP_PORT || 5000),
+    port: Number(process.env.APP_PORT || process.env.PORT || 5000),
     db: {
       host: process.env.DB_HOST || 'localhost',
       port: Number(process.env.DB_PORT || 3306),

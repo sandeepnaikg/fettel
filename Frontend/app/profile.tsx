@@ -8,13 +8,14 @@ import { useAppContext } from '@/context/AppContext'
 import { WorkspaceBackdrop } from '@/components/workspace-appearance'
 import { HeaderNavButton } from '@/components/header-nav-button'
 import { LEARNING_TRACKS } from '@/constants/learning'
+import { setStoredOnboardingComplete } from '@/lib/onboarding-state'
 
 const EXAM_TYPES = [...LEARNING_TRACKS.map(({ label }) => label), 'General Study']
 
 const WAKE_TIMES = ['05:00 AM', '05:30 AM', '06:00 AM', '06:30 AM', '07:00 AM', '07:30 AM', '08:00 AM']
 
 export default function ProfileScreen() {
-	const { userProfile, updateUserProfile, logout, deleteAccount, daysConsecutive, xp, level } = useAppContext()
+	const { userProfile, updateUserProfile, logout, daysConsecutive, level } = useAppContext()
 
 	const [name, setName] = useState(userProfile.name)
 	const [email, setEmail] = useState(userProfile.email)
@@ -44,28 +45,11 @@ export default function ProfileScreen() {
 				style: 'destructive',
 				onPress: async () => {
 					await logout()
+					await setStoredOnboardingComplete(false)
 					router.replace('/')
 				}
 			}
 		])
-	}
-
-	const handleDeleteAccount = () => {
-		Alert.alert(
-			'Permanently Delete Account?',
-			'This will erase all your tasks, streak history, study flashcards, and syllabus checkpoints. This cannot be undone.',
-			[
-				{ text: 'Cancel', style: 'cancel' },
-				{
-					text: 'Delete Forever',
-					style: 'destructive',
-					onPress: async () => {
-						await deleteAccount()
-						router.replace('/')
-					}
-				}
-			]
-		)
 	}
 
 	return (
@@ -98,16 +82,16 @@ export default function ProfileScreen() {
 						</View>
 						{userProfile.isGuest && (
 							<Pressable style={styles.guestBadge} onPress={() => router.push('/auth')}>
-								<Text style={styles.guestBadgeText}>Guest Session • Tap to Link Account</Text>
+								<Text style={styles.guestBadgeText}>Guest session</Text>
 							</Pressable>
 						)}
 					</View>
 					{userProfile.isGuest && (
 						<Pressable style={styles.guestBanner} onPress={() => router.push('/auth')}>
-							<Ionicons name="cloud-upload-outline" size={18} color={colors.primary} />
+							<Ionicons name="person-add-outline" size={18} color={colors.primary} />
 							<View style={{ flex: 1 }}>
-								<Text style={styles.guestBannerTitle}>Link Account to Cloud</Text>
-								<Text style={styles.guestBannerSub}>Save your streaks, syllabus checkpoints, and flashcards.</Text>
+								<Text style={styles.guestBannerTitle}>Sign in to Sage Mode</Text>
+								<Text style={styles.guestBannerSub}>Use an account for online Tara features.</Text>
 							</View>
 							<Ionicons name="chevron-forward" size={16} color={colors.inkSoft} />
 						</Pressable>
@@ -208,9 +192,10 @@ export default function ProfileScreen() {
 						<Text style={styles.signOutText}>Sign Out</Text>
 					</Pressable>
 
-					<Pressable style={styles.deleteBtn} onPress={handleDeleteAccount}>
+					<Pressable accessibilityRole="button" style={styles.deleteBtn}
+						onPress={() => router.push({ pathname: '/settings', params: { dataAction: 'erase' } })}>
 						<Ionicons name="trash-outline" size={18} color="#e74c3c" />
-						<Text style={styles.deleteText}>Delete Account & Erase Data</Text>
+						<Text style={styles.deleteText}>Erase data on this device</Text>
 					</Pressable>
 				</View>
 			</ScrollView>

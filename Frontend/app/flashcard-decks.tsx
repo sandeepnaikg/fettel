@@ -1,38 +1,24 @@
-import React, { useState } from 'react'
+import { useState } from 'react'
 import { View, Text, StyleSheet, ScrollView, Pressable, TextInput, Modal, Alert } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
-import { StudyAvatar, studyAvatarFor, studyAvatarVoice } from '@/components/study-avatar'
-import { useFlashcardSpeech } from '@/hooks/use-flashcard-speech'
+import { router } from 'expo-router'
 import { Ionicons } from '@expo/vector-icons'
 import { workspaceColors as colors, workspaceContent, workspaceHeading, workspaceShadows as shadows } from '@/constants/workspace-theme'
-import { useAppContext, FlashcardDeckItem } from '@/context/AppContext'
+import { useMarketContext, type FlashcardDeck } from '@/context/MarketContext'
 import { WorkspaceBackdrop } from '@/components/workspace-appearance'
 import { HeaderNavButton } from '@/components/header-nav-button'
 
 export default function FlashcardDecksScreen() {
-	const { decks, addDeck, addCardToDeck, reviewDeckCard } = useAppContext()
-
+	const { flashcardDecks, flashcards, dueFlashcards, addFlashcardDeck, addFlashcardToDeck, isLibraryLoaded } = useMarketContext()
 	const [isCreatingDeck, setIsCreatingDeck] = useState(false)
 	const [newDeckTitle, setNewDeckTitle] = useState('')
 	const [newDeckSubject, setNewDeckSubject] = useState('')
-
-	// Study Modal
-	const [activeStudyDeck, setActiveStudyDeck] = useState<FlashcardDeckItem | null>(null)
-	const [currentCardIndex, setCurrentCardIndex] = useState(0)
-	const [showAnswer, setShowAnswer] = useState(false)
-
-	// Add Card to Deck Modal
-	const [activeDeckForNewCard, setActiveDeckForNewCard] = useState<FlashcardDeckItem | null>(null)
+	const [activeDeckForNewCard, setActiveDeckForNewCard] = useState<FlashcardDeck | null>(null)
 	const [newCardFront, setNewCardFront] = useState('')
 	const [newCardBack, setNewCardBack] = useState('')
 
-	const currentCard = activeStudyDeck?.cards[currentCardIndex]
-	const avatar = studyAvatarFor(currentCard?.front ?? '', activeStudyDeck?.subject ?? '')
-	const speech = useFlashcardSpeech(Boolean(activeStudyDeck))
-
 	const handleCreateDeck = () => {
-		if (!newDeckTitle.trim()) return
-		addDeck(newDeckTitle.trim(), newDeckSubject.trim() || 'General')
+		if (!addFlashcardDeck(newDeckTitle, newDeckSubject)) return
 		setNewDeckTitle('')
 		setNewDeckSubject('')
 		setIsCreatingDeck(false)
@@ -43,38 +29,11 @@ export default function FlashcardDecksScreen() {
 			Alert.alert('Required fields', 'Please provide both the front question and back answer.')
 			return
 		}
-		addCardToDeck(deckId, newCardFront.trim(), newCardBack.trim())
+		if (!addFlashcardToDeck(deckId, newCardFront, newCardBack)) return
 		setNewCardFront('')
 		setNewCardBack('')
 		setActiveDeckForNewCard(null)
-		Alert.alert('Card Added', 'New flashcard added to deck.')
-	}
-
-	const startStudy = (deck: FlashcardDeckItem) => {
-		if (deck.cards.length === 0) {
-			Alert.alert('Deck Empty', 'Add a few cards to this deck first before starting revision.')
-			return
-		}
-		setActiveStudyDeck(deck)
-		setCurrentCardIndex(0)
-		setShowAnswer(false)
-	}
-
-	const handleDeckReview = (isCorrect: boolean) => {
-		if (!activeStudyDeck) return
-		speech.stop()
-		if (currentCard) {
-			reviewDeckCard(activeStudyDeck.id, currentCard.id, isCorrect)
-		}
-
-		if (currentCardIndex < activeStudyDeck.cards.length - 1) {
-			setCurrentCardIndex((prev) => prev + 1)
-			setShowAnswer(false)
-		} else {
-			Alert.alert('Deck Completed! 🎉', 'You reviewed all cards in this deck.')
-			setActiveStudyDeck(null)
-			setCurrentCardIndex(0)
-		}
+		Alert.alert('Card added', 'Your new card is ready to review.')
 	}
 
 	return (
@@ -84,18 +43,23 @@ export default function FlashcardDecksScreen() {
 				<HeaderNavButton icon="arrow-back" fallbackHref="/dashboard" />
 				<View style={styles.titleWrap}>
 					<Text style={styles.headerTitle}>Flashcard Decks</Text>
-					<Text style={styles.headerSubtitle}>{decks.length} customized study decks</Text>
+					<Text style={styles.headerSubtitle}>{isLibraryLoaded ? `${flashcardDecks.length} study decks` : 'Loading your library…'}</Text>
 				</View>
-				<Pressable style={styles.addBtn} onPress={() => setIsCreatingDeck(true)}>
+				<Pressable accessibilityRole="button" accessibilityLabel="Create deck" disabled={!isLibraryLoaded} style={styles.addBtn} onPress={() => setIsCreatingDeck(true)}>
 					<Ionicons name="add" size={22} color={colors.ink} />
 				</Pressable>
 			</View>
 
 			<ScrollView contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false}>
-				{decks.map((deck) => {
-					const totalCards = deck.cards.length
-					const mastered = deck.cards.filter((c) => c.correctReviews >= 2).length
-					const dueCards = deck.cards.filter((c) => c.reviews === 0 || c.correctReviews < 2).length
+				{isLibraryLoaded && flashcardDecks.length === 0 && (
+					<Text style={styles.deckSubject}>Create a deck to organise cards by subject.</Text>
+				)}
+				{flashcardDecks.map((deck) => {
+					const deckCards = flashcards.filter((card) => card.deckId === deck.id)
+					const totalCards = deckCards.length
+					const mastered = deckCards.filter((card) => card.correctReviews >= 2).length
+					const dueCards = dueFlashcards.filter((card) => card.deckId === deck.id).length
+					const examples = totalCards > 0 && deckCards.every((card) => card.example)
 					const masteryRate = totalCards > 0 ? Math.round((mastered / totalCards) * 100) : 0
 
 					return (
@@ -105,7 +69,7 @@ export default function FlashcardDecksScreen() {
 								<View style={styles.deckInfo}>
 									<Text style={styles.deckTitle}>{deck.title}</Text>
 									<Text style={styles.deckSubject}>
-										{deck.subject} • {totalCards} cards total
+										{deck.subject} · {examples ? 'Sample deck' : `${totalCards} ${totalCards === 1 ? 'card' : 'cards'}`}
 									</Text>
 								</View>
 								<View style={styles.dueBadge}>
@@ -128,6 +92,7 @@ export default function FlashcardDecksScreen() {
 							{/* Actions */}
 							<View style={styles.deckActionsRow}>
 								<Pressable
+									accessibilityRole="button"
 									style={styles.addCardBtn}
 									onPress={() => setActiveDeckForNewCard(deck)}
 								>
@@ -136,11 +101,14 @@ export default function FlashcardDecksScreen() {
 								</Pressable>
 
 								<Pressable
-									style={styles.studyBtn}
-									onPress={() => startStudy(deck)}
+									accessibilityRole="button"
+									disabled={!totalCards}
+									style={[styles.studyBtn, !totalCards && styles.disabled]}
+									onPress={() => router.push({ pathname: '/flashcards', params: { section: 'review',
+										deckId: deck.id, browse: dueCards ? undefined : '1' } })}
 								>
 									<Ionicons name="play" size={14} color={colors.onAction} />
-									<Text style={styles.studyBtnText}>Study Deck ({dueCards})</Text>
+									<Text style={styles.studyBtnText}>{dueCards ? `Review due (${dueCards})` : 'View cards'}</Text>
 								</Pressable>
 							</View>
 						</View>
@@ -220,72 +188,22 @@ export default function FlashcardDecksScreen() {
 							>
 								<Text style={styles.createDeckBtnText}>Save Card</Text>
 							</Pressable>
+							<Pressable
+								accessibilityRole="button"
+								style={styles.importBtn}
+								onPress={() => {
+									const deckId = activeDeckForNewCard.id
+									setActiveDeckForNewCard(null)
+									router.push({ pathname: '/flashcards', params: { section: 'create', deckId } })
+								}}
+							>
+								<Text style={styles.importBtnText}>Make cards from study material</Text>
+							</Pressable>
 						</View>
 					</View>
 				</Modal>
 			)}
 
-			{/* Deck Study Modal */}
-			{activeStudyDeck && (
-				<Modal visible transparent animationType="fade" onRequestClose={() => setActiveStudyDeck(null)}>
-					<View style={styles.studyBackdrop}>
-						<View style={styles.studyCard}>
-							<View style={styles.studyTop}>
-								<Text style={styles.studyDeckLabel}>{activeStudyDeck.title}</Text>
-								<Text style={styles.studyCounter}>
-									{currentCardIndex + 1} / {activeStudyDeck.cards.length}
-								</Text>
-								<Pressable onPress={() => setActiveStudyDeck(null)} style={styles.closeBtn}>
-									<Ionicons name="close" size={20} color={colors.ink} />
-								</Pressable>
-							</View>
-
-							<View style={styles.cardPromptBox}>
-								<Text style={styles.promptEyebrow}>FRONT PROMPT</Text>
-								<Text style={styles.promptQuestion}>
-									{currentCard?.front}
-								</Text>
-							</View>
-
-							<View style={styles.narration}>
-								<StudyAvatar name={avatar} moving={!!activeStudyDeck} speaking={speech.speaking} />
-								<Pressable accessibilityRole="button" style={styles.listen}
-									onPress={() => { if (currentCard) void speech.speak(showAnswer ? currentCard.back : currentCard.front, studyAvatarVoice[avatar]) }}>
-									<Ionicons name={speech.speaking ? 'stop-circle-outline' : 'volume-medium-outline'} size={20} color={colors.primary} />
-									<Text style={styles.studyDeckLabel}>{speech.speaking ? 'Stop voice' : 'Listen'}</Text>
-								</Pressable>
-							</View>
-							{!!speech.error && <Text style={styles.answerContent}>{speech.error}</Text>}
-							{showAnswer ? (
-								<View style={styles.answerBox}>
-									<Text style={styles.answerEyebrow}>CORRECT ANSWER</Text>
-									<Text style={styles.answerContent}>
-										{currentCard?.back}
-									</Text>
-								</View>
-							) : (
-								<Pressable style={styles.revealBtn} onPress={() => { speech.stop(); setShowAnswer(true) }}>
-									<Ionicons name="eye-outline" size={18} color={colors.ink} />
-									<Text style={styles.revealBtnText}>Reveal Answer</Text>
-								</Pressable>
-							)}
-
-							{showAnswer && (
-								<View style={styles.ratingRow}>
-									<Pressable style={styles.ratingBtnAgain} onPress={() => handleDeckReview(false)}>
-										<Ionicons name="refresh-outline" size={16} color={colors.ink} />
-										<Text style={styles.ratingBtnText}>Needs Review</Text>
-									</Pressable>
-									<Pressable style={styles.ratingBtnGood} onPress={() => handleDeckReview(true)}>
-										<Ionicons name="checkmark-circle-outline" size={16} color={colors.ink} />
-										<Text style={styles.ratingBtnText}>Mastered (+15 XP)</Text>
-									</Pressable>
-								</View>
-							)}
-						</View>
-					</View>
-				</Modal>
-			)}
 		</SafeAreaView>
 	)
 }
@@ -425,6 +343,9 @@ const styles = StyleSheet.create({
 		borderRadius: 12,
 		paddingVertical: 10
 	},
+	disabled: { opacity: 0.45 },
+	importBtn: { minHeight: 44, alignItems: 'center', justifyContent: 'center', marginTop: 6 },
+	importBtnText: { color: colors.primary, fontWeight: '700', fontSize: 13 },
 	studyBtnText: {
 		fontSize: 12,
 		fontWeight: '800',
@@ -485,127 +406,4 @@ const styles = StyleSheet.create({
 		fontWeight: '800',
 		color: colors.onAction
 	},
-	studyBackdrop: {
-		flex: 1,
-		backgroundColor: 'rgba(23,17,14,0.7)',
-		justifyContent: 'center',
-		alignItems: 'center',
-		paddingHorizontal: 20
-	},
-	studyCard: {
-		width: '100%',
-		maxWidth: 380,
-		backgroundColor: colors.surface,
-		borderRadius: 24,
-		padding: 20,
-		...shadows.card
-	},
-	studyTop: {
-		flexDirection: 'row',
-		alignItems: 'center',
-		justifyContent: 'space-between',
-		marginBottom: 16
-	},
-	studyDeckLabel: {
-		fontSize: 13,
-		fontWeight: '800',
-		color: colors.primary,
-		textTransform: 'uppercase',
-		letterSpacing: 0.8
-	},
-	studyCounter: {
-		fontSize: 13,
-		fontWeight: '800',
-		color: colors.inkSoft
-	},
-	narration: { flexDirection: 'row', alignItems: 'center', gap: 12, marginBottom: 8 },
-	listen: { flexDirection: 'row', gap: 6, alignItems: 'center', minHeight: 44 },
-	cardPromptBox: {
-		backgroundColor: colors.canvas,
-		borderRadius: 18,
-		borderWidth: 1,
-		borderColor: colors.border,
-		padding: 18,
-		marginBottom: 14
-	},
-	promptEyebrow: {
-		fontSize: 10,
-		fontWeight: '800',
-		color: colors.inkSoft,
-		letterSpacing: 1,
-		marginBottom: 6
-	},
-	promptQuestion: {
-		fontSize: 18,
-		fontWeight: '900',
-		color: colors.ink,
-		lineHeight: 25
-	},
-	answerBox: {
-		backgroundColor: colors.surfaceSoft,
-		borderRadius: 18,
-		borderWidth: 1,
-		borderColor: colors.border,
-		padding: 18,
-		marginBottom: 16
-	},
-	answerEyebrow: {
-		fontSize: 10,
-		fontWeight: '800',
-		color: colors.primary,
-		letterSpacing: 1,
-		marginBottom: 6
-	},
-	answerContent: {
-		fontSize: 15,
-		fontWeight: '700',
-		color: colors.ink,
-		lineHeight: 22
-	},
-	revealBtn: {
-		flexDirection: 'row',
-		alignItems: 'center',
-		justifyContent: 'center',
-		gap: 6,
-		backgroundColor: colors.surfaceSoft,
-		borderRadius: 16,
-		paddingVertical: 14,
-		marginBottom: 8
-	},
-	revealBtnText: {
-		fontSize: 14,
-		fontWeight: '800',
-		color: colors.ink
-	},
-	ratingRow: {
-		flexDirection: 'row',
-		gap: 10
-	},
-	ratingBtnAgain: {
-		flex: 1,
-		flexDirection: 'row',
-		alignItems: 'center',
-		justifyContent: 'center',
-		gap: 6,
-		backgroundColor: colors.canvas,
-		borderWidth: 1,
-		borderColor: colors.border,
-		borderRadius: 14,
-		paddingVertical: 13
-	},
-	ratingBtnGood: {
-		flex: 1,
-		flexDirection: 'row',
-		alignItems: 'center',
-		justifyContent: 'center',
-		gap: 6,
-		backgroundColor: colors.surfaceRaised,
-		borderRadius: 14,
-		paddingVertical: 13
-	},
-	ratingBtnText: {
-		fontSize: 13,
-		fontWeight: '800',
-		color: colors.ink
-	}
 })

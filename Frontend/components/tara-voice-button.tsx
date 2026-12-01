@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { ActivityIndicator, Platform, Pressable, StyleSheet, Text, View } from 'react-native'
 import { Ionicons } from '@expo/vector-icons'
+import { File } from 'expo-file-system'
 
 import { workspaceColors as colors } from '@/constants/workspace-theme'
 import { useStudyRecording } from '@/hooks/use-study-recording'
@@ -17,6 +18,14 @@ interface BrowserRecognition {
   abort(): void
 }
 
+function discardRecording(file?: StudyAttachment) {
+  if (!file) return
+  try {
+    if (Platform.OS === 'web') URL.revokeObjectURL(file.uri)
+    else if (file.uri.startsWith('file://')) new File(file.uri).delete()
+  } catch {}
+}
+
 function browserRecognition() {
   if (Platform.OS !== 'web') return undefined
   const browser = globalThis as typeof globalThis & {
@@ -26,11 +35,12 @@ function browserRecognition() {
   return browser.SpeechRecognition ?? browser.webkitSpeechRecognition
 }
 
-export function TaraVoiceButton({ onDraft, disabled, session, online, onRetry, renewSession }: {
+export function TaraVoiceButton({ onDraft, disabled, session, online, recordingDestination, onRetry, renewSession }: {
   onDraft: (text: string) => void
   disabled: boolean
   session: TaraSession | null
   online: boolean
+  recordingDestination?: string
   onRetry: () => void
   renewSession?: (signal: AbortSignal) => Promise<TaraSession>
 }) {
@@ -38,8 +48,16 @@ export function TaraVoiceButton({ onDraft, disabled, session, online, onRetry, r
   const [transcribing, setTranscribing] = useState(false)
   const [dictating, setDictating] = useState(false)
   const [clip, setClip] = useState<StudyAttachment>()
+  const [showBrowserNotice, setShowBrowserNotice] = useState(false)
   const recognition = useRef<BrowserRecognition | null>(null)
   const request = useRef<AbortController | null>(null)
+  const unsubmittedClip = useRef<StudyAttachment | undefined>(undefined)
+
+  const clearClip = () => {
+    discardRecording(unsubmittedClip.current)
+    unsubmittedClip.current = undefined
+    setClip(undefined)
+  }
 
   const transcribe = async (file: StudyAttachment) => {
     if (!session) return
@@ -57,7 +75,7 @@ export function TaraVoiceButton({ onDraft, disabled, session, online, onRetry, r
         return transcribeTaraAudio(attachment, renewed, controller.signal)
       })
       if (request.current === controller && !controller.signal.aborted) {
-        setClip(undefined)
+        clearClip()
         onDraft(text)
       }
     } catch (issue) {
@@ -73,8 +91,9 @@ export function TaraVoiceButton({ onDraft, disabled, session, online, onRetry, r
     }
   }
   const microphone = useStudyRecording((file) => {
+    discardRecording(unsubmittedClip.current)
+    unsubmittedClip.current = file
     setClip(file)
-    if (online && session) void transcribe(file)
   })
 
   useEffect(() => () => {
@@ -84,6 +103,8 @@ export function TaraVoiceButton({ onDraft, disabled, session, online, onRetry, r
     const activeRecognition = recognition.current
     recognition.current = null
     activeRecognition?.abort()
+    discardRecording(unsubmittedClip.current)
+    unsubmittedClip.current = undefined
   }, [])
 
   const handlePress = () => {
@@ -97,15 +118,26 @@ export function TaraVoiceButton({ onDraft, disabled, session, online, onRetry, r
     }
     setError('')
     if (online) {
-      if (session) void microphone.start()
+      if (session) {
+        clearClip()
+        void microphone.start()
+      }
       else onRetry()
       return
     }
     const Recognition = browserRecognition()
     if (!Recognition) {
+      clearClip()
       void microphone.start()
       return
     }
+    setShowBrowserNotice(true)
+  }
+
+  const startBrowserRecognition = () => {
+    setShowBrowserNotice(false)
+    const Recognition = browserRecognition()
+    if (disabled || !Recognition) return
     const service = new Recognition()
     recognition.current = service
     service.lang = 'en-GB'
@@ -144,18 +176,38 @@ export function TaraVoiceButton({ onDraft, disabled, session, online, onRetry, r
           : <Ionicons name={recording ? 'stop' : 'mic-outline'} size={21} color={recording ? colors.onAction : colors.primary} />}
       </Pressable>
       {!!status && <Text accessibilityLiveRegion="polite" style={styles.status}>{status}</Text>}
+      {showBrowserNotice && !recording && (
+        <View style={styles.notice}>
+          <Text style={styles.status}>Your browser’s speech service processes the audio and puts the text in your draft.</Text>
+          <Pressable accessibilityRole="button" style={styles.clip} onPress={startBrowserRecognition}>
+            <Text style={styles.clipText}>Start browser dictation</Text>
+          </Pressable>
+          <Pressable accessibilityRole="button" style={styles.clip} onPress={() => setShowBrowserNotice(false)}>
+            <Text style={styles.clipText}>Cancel</Text>
+          </Pressable>
+        </View>
+      )}
       {clip && !recording && !transcribing && (
-        <Pressable accessibilityRole="button" style={styles.clip} disabled={disabled}
-          onPress={() => { if (online && session) void transcribe(clip); else onRetry() }}>
-          <Text style={styles.clipText}>{online && session ? 'Transcribe clip' : 'Retry voice'}</Text>
-        </Pressable>
+        <View style={styles.notice}>
+          <Text style={styles.status}>{online && session
+            ? `Send this recording to ${recordingDestination ?? 'the transcription service'} to turn it into a draft.`
+            : 'Your recording is on this device. Connect to Tara to transcribe it.'}</Text>
+          <Pressable accessibilityRole="button" style={styles.clip} disabled={disabled}
+            onPress={() => { if (online && session) void transcribe(clip); else onRetry() }}>
+            <Text style={styles.clipText}>{online && session ? 'Send for transcription' : 'Retry voice'}</Text>
+          </Pressable>
+          <Pressable accessibilityRole="button" style={styles.clip} onPress={clearClip}>
+            <Text style={styles.clipText}>Discard clip</Text>
+          </Pressable>
+        </View>
       )}
     </View>
   )
 }
 
 const styles = StyleSheet.create({
-  root: { flex: 1, flexDirection: 'row', gap: 8, alignItems: 'center' },
+  root: { flex: 1, flexDirection: 'row', flexWrap: 'wrap', gap: 8, alignItems: 'center' },
+  notice: { flexBasis: '100%', paddingHorizontal: 5 },
   button: { width: 44, height: 44, borderRadius: 22, backgroundColor: colors.surfaceSoft, alignItems: 'center', justifyContent: 'center' },
   active: { backgroundColor: colors.action },
   status: { color: colors.inkSoft, flex: 1, fontSize: 12, lineHeight: 16 },

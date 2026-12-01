@@ -10,9 +10,11 @@ import { WorkspaceBackdrop } from '@/components/workspace-appearance'
 import { DashboardFocusCarousel } from '@/components/dashboard-focus-carousel'
 import { FocusDebtCard } from '@/components/focus-debt-card'
 import { DashboardFlashcards } from '@/components/dashboard-flashcards'
+import { TakeResetShortcut } from '@/components/take-reset-shortcut'
 import { WorkspaceQuickAdd } from '@/components/workspace-header-actions'
 import { workspaceColors as colors, workspaceContent, workspaceHeading } from '@/constants/workspace-theme'
 import { useAppContext, type Task } from '@/context/AppContext'
+import { useMarketContext } from '@/context/MarketContext'
 import { focusDebtBalance } from '@/lib/revision-progress'
 import { daysUntilStudyDate, studyDateKey } from '@/lib/study-dates'
 
@@ -68,7 +70,8 @@ function ToolCard({ tool }: { tool: StudyTool }) {
 }
 
 export default function CommandDashboardScreen() {
-	const { tasks, blockedApps, examTracker, setActiveTaskId, setNuclearMode, sessionHistory, daysConsecutive, toggleTaskCompletion, deleteTask } = useAppContext()
+	const { isAppLoaded, tasks, blockedApps, examTracker, setActiveTaskId, setNuclearMode, sessionHistory, daysConsecutive, toggleTaskCompletion, deleteTask } = useAppContext()
+	const { isLibraryLoaded, dueFlashcards, studyNotes } = useMarketContext()
 	const [showExtraTools, setShowExtraTools] = useState(false)
 	const [taskFilter, setTaskFilter] = useState<(typeof taskFilters)[number]['value']>('pending')
 	const scroll = useRef<ComponentRef<typeof ScrollView>>(null)
@@ -82,6 +85,8 @@ export default function CommandDashboardScreen() {
 	const hasPendingTask = pendingTasks.length > 0
 	const taskCompletion = tasks.length ? (completedCount / tasks.length) * 100 : 0
 	const daysToExam = daysUntilStudyDate(examTracker.examDate, today)
+	const todayTask = pendingTasks.find((task) => task.dueDate === todayKey) ??
+		pendingTasks.find((task) => !task.dueDate || task.dueDate < todayKey)
 
 	const filteredTasks = tasks
 		.filter((task) => taskFilter === 'all' || task.isCompleted === (taskFilter === 'completed'))
@@ -94,7 +99,7 @@ export default function CommandDashboardScreen() {
 		}
 		setActiveTaskId(task.id)
 		setNuclearMode(true)
-		router.push({ pathname: '/pomodoro', params: { start: String(Date.now()), minutes: String(task.durationMinutes), subject: task.title } })
+		router.push({ pathname: '/pomodoro', params: { start: String(Date.now()), taskId: task.id, minutes: String(task.durationMinutes), subject: task.title } })
 	}
 
 	const startRevision = () => {
@@ -122,6 +127,27 @@ export default function CommandDashboardScreen() {
 		])
 	}
 
+	const nextAction: { title: string; detail: string; icon: IconName; run: () => void } = dueFlashcards.length > 0
+		? {
+			title: `Review ${dueFlashcards.length} due ${dueFlashcards.length === 1 ? 'card' : 'cards'}`,
+			detail: 'Practise the cards ready for another look.',
+			icon: 'layers-outline',
+			run: () => router.push({ pathname: '/flashcards', params: { section: 'review' } })
+		}
+		: todayTask
+			? {
+				title: `Start your ${todayTask.durationMinutes}-minute session`,
+				detail: todayTask.title,
+				icon: 'play-outline',
+				run: () => startFocus(todayTask)
+			}
+			: {
+				title: studyNotes.length ? 'Import more study material' : 'Import your first notes',
+				detail: 'Use notes, a timetable or a short recording.',
+				icon: 'document-text-outline',
+				run: () => router.push({ pathname: '/flashcards', params: { section: 'create' } })
+			}
+
 	return (
 		<SafeAreaView style={styles.root}>
 			<WorkspaceBackdrop />
@@ -132,7 +158,7 @@ export default function CommandDashboardScreen() {
 						<Text accessibilityRole="header" style={styles.screenTitle}>Today</Text>
 					</View>
 					<View style={styles.headerActions}>
-						{hasPendingTask && <WorkspaceQuickAdd />}
+					<WorkspaceQuickAdd />
 						<Pressable
 							accessibilityRole="button"
 							accessibilityLabel="Settings"
@@ -144,11 +170,37 @@ export default function CommandDashboardScreen() {
 					</View>
 				</View>
 
-				<FocusDebtCard minutes={focusDebtBalance(blockedApps)} onStart={startRevision} />
+				{isAppLoaded && isLibraryLoaded && (
+					<View style={styles.nextAction}>
+						<Text accessibilityRole="header" style={styles.nextHeading}>Up next</Text>
+						<Pressable accessibilityRole="button" accessibilityHint={nextAction.detail} onPress={nextAction.run}
+							style={({ pressed }) => [styles.nextButton, pressed && styles.nextPressed]}>
+							<Ionicons name={nextAction.icon} size={21} color={colors.onAction} accessible={false} />
+							<Text style={styles.nextButtonText}>{nextAction.title}</Text>
+							<Ionicons name="arrow-forward" size={18} color={colors.onAction} accessible={false} />
+						</Pressable>
+						<Text style={styles.nextDetail}>{nextAction.detail}</Text>
+					</View>
+				)}
+
+				<Pressable accessibilityRole="button" accessibilityLabel="Try the five-minute Biology challenge"
+					style={({ pressed }) => [styles.shortcut, pressed && styles.pressed]}
+					onPress={() => router.push('/revision-challenge')}>
+					<Ionicons name="flask-outline" size={21} color={colors.primary} accessible={false} />
+					<View style={styles.shortcutCopy}>
+						<Text style={styles.shortcutTitle}>Try the five-minute challenge</Text>
+						<Text style={styles.shortcutDetail}>AQA GCSE Biology · Cell Structure</Text>
+					</View>
+					<Ionicons name="chevron-forward" size={16} color={colors.inkSoft} accessible={false} />
+				</Pressable>
+
+				<TakeResetShortcut source="dashboard" />
 
 				<DashboardFlashcards />
 
-				<DashboardFocusCarousel tasks={pendingTasks} onStart={startFocus} />
+				{hasPendingTask && <DashboardFocusCarousel tasks={pendingTasks} onStart={startFocus} />}
+
+				<FocusDebtCard minutes={focusDebtBalance(blockedApps)} onStart={startRevision} />
 
 				<Pressable accessibilityRole="button" accessibilityLabel="Exam countdown" style={styles.shortcut} onPress={() => router.push('/exam-tracker')}>
 					<Ionicons name="calendar-outline" size={20} color={colors.primary} />
@@ -346,6 +398,12 @@ const styles = StyleSheet.create({
 		justifyContent: 'center'
 	},
 	pressed: { backgroundColor: colors.surfaceRaised },
+	nextAction: { gap: 9, padding: 15, borderRadius: 22, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface },
+	nextHeading: { ...workspaceHeading, fontSize: 22, lineHeight: 27 },
+	nextButton: { minHeight: 51, flexDirection: 'row', alignItems: 'center', gap: 11, borderRadius: 999, paddingHorizontal: 15, paddingVertical: 9, backgroundColor: colors.action },
+	nextPressed: { opacity: 0.85 },
+	nextButtonText: { flex: 1, color: colors.onAction, fontSize: 16, fontWeight: '800' },
+	nextDetail: { color: colors.inkSoft, fontSize: 13, paddingHorizontal: 3 },
 	shortcut: {
 		minWidth: 0,
 		flexDirection: 'row',

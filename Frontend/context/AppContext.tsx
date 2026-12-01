@@ -10,20 +10,22 @@ import {
 	STORAGE_KEY_NOTIF_SCHEDULE,
 	STORAGE_KEY_PERMISSIONS,
 	STORAGE_KEY_TUTORIAL_SEEN,
-	STORAGE_KEY_LAST_SYNC,
 	STORAGE_KEY_ACHIEVEMENTS,
 	STORAGE_KEY_EXAMS,
 	STORAGE_KEY_DECKS,
 	STORAGE_KEY_PARTNERS,
 	STORAGE_KEY_WELLBEING,
+	STORAGE_KEY_ANALYTICS,
 	getItemAsync,
 	setItemAsync,
-	deleteItemAsync
+	deleteItemAsync,
+	restoreLocalCollections
 } from '@/constants/storage'
 import { studyDateKey } from '@/lib/study-dates'
 import { addedUsageDebt, capFocusDebt, countRevisionStreak, focusDebtBalance, MAX_FOCUS_DEBT, repayFocusDebt } from '@/lib/revision-progress'
-import { clearTaraSession, readTaraSession } from '@/lib/tara-api'
-import { deleteTaraHistory } from '@/lib/tara-history'
+import { clearTaraSession } from '@/lib/tara-api'
+import { deleteAllLocalTaraHistory } from '@/lib/tara-history'
+import type { StudyProgressSnapshot } from '@/lib/study-backup'
 import type { ExamBoard } from '@/constants/learning'
 
 export type PersonaType = 'Mom' | 'Drill Sergeant' | 'Toxic Boss' | 'Stoic Sensei'
@@ -49,6 +51,7 @@ export interface Task {
 	scheduledTime?: string // e.g. "09:00 AM"
 	subtasks?: Subtask[]
 	subject?: string
+	reviewDeckId?: string
 }
 
 interface AddTaskOptions {
@@ -59,6 +62,7 @@ interface AddTaskOptions {
 	scheduledTime?: string
 	subtasks?: Subtask[]
 	subject?: string
+	reviewDeckId?: string
 }
 
 export interface AppType {
@@ -192,9 +196,11 @@ export interface WellbeingData {
 	actualSleepHours: number
 	windDownRoutine: WindDownItem[]
 	breathingMinutesToday: number
+	breathingDay?: string
 }
 
 interface AppContextData {
+	isAppLoaded: boolean
 	persona: PersonaType
 	setPersona: (p: PersonaType) => void
 	tasks: Task[]
@@ -226,12 +232,11 @@ interface AppContextData {
 	resumeTimer: () => void
 	pauseTimer: () => void
 	resetTimer: (totalMs: number) => void
-	logout: () => void
+	logout: () => Promise<void>
 
 	// Phase 2, 3, 4 extensions & settings
 	userProfile: UserProfile
 	updateUserProfile: (profile: Partial<UserProfile>) => void
-	deleteAccount: () => Promise<void>
 	globalShieldEnabled: boolean
 	setGlobalShieldEnabled: (enabled: boolean) => void
 	themeMode: 'light' | 'dark' | 'system'
@@ -243,11 +248,8 @@ interface AppContextData {
 	tutorialOverlayVisible: boolean
 	showTutorial: () => void
 	dismissTutorial: () => void
-	lastSyncTime: number | null
-	syncStatus: 'idle' | 'syncing' | 'synced' | 'error'
-	triggerSync: () => Promise<void>
-	exportData: () => string
-	importData: (jsonStr: string) => Promise<boolean>
+	getStudyProgressSnapshot: () => StudyProgressSnapshot
+	prepareStudyProgressRestore: (snapshot: StudyProgressSnapshot) => { entries: [string, string][]; apply: () => void }
 	xp: number
 	level: number
 	badges: BadgeItem[]
@@ -464,7 +466,7 @@ const DEFAULT_PARTNERS: AccountabilityPartnerItem[] = [
 const DEFAULT_WELLBEING: WellbeingData = {
 	sleepTargetHours: 7.5,
 	actualSleepHours: 7.0,
-	breathingMinutesToday: 8,
+	breathingMinutesToday: 0,
 	windDownRoutine: [
 		{ id: 'w1', title: 'Put phone into grayscale / dock away from bed', done: true },
 		{ id: 'w2', title: 'Review tomorrow’s top 3 priority tasks', done: true },
@@ -604,8 +606,6 @@ export function AppProvider({ children }: { children: ReactNode }) {
 	const [notificationSchedule, setNotificationScheduleState] = useState<NotificationSchedule>(DEFAULT_NOTIF_SCHEDULE)
 	const [permissions, setPermissionsState] = useState<PermissionsState>(DEFAULT_PERMISSIONS)
 	const [tutorialOverlayVisible, setTutorialOverlayVisible] = useState<boolean>(false)
-	const [lastSyncTime, setLastSyncTime] = useState<number | null>(Date.now() - 3600000 * 2)
-	const [syncStatus, setSyncStatus] = useState<'idle' | 'syncing' | 'synced' | 'error'>('synced')
 	const [xp, setXp] = useState<number>(1450)
 	const [badges, setBadges] = useState<BadgeItem[]>(DEFAULT_BADGES)
 	const [quests, setQuests] = useState<QuestItem[]>(DEFAULT_QUESTS)
@@ -637,7 +637,6 @@ export function AppProvider({ children }: { children: ReactNode }) {
 				savedNotif,
 				savedPerms,
 				savedTutorial,
-				savedSync,
 				savedAchieve,
 				savedExams,
 				savedDecks,
@@ -654,7 +653,6 @@ export function AppProvider({ children }: { children: ReactNode }) {
 				loadJSON<NotificationSchedule>(STORAGE_KEY_NOTIF_SCHEDULE, DEFAULT_NOTIF_SCHEDULE),
 				loadJSON<PermissionsState>(STORAGE_KEY_PERMISSIONS, DEFAULT_PERMISSIONS),
 				loadJSON<boolean>(STORAGE_KEY_TUTORIAL_SEEN, false),
-				loadJSON<number | null>(STORAGE_KEY_LAST_SYNC, Date.now() - 3600000 * 2),
 				loadJSON<{ xp: number; badges: BadgeItem[]; quests: QuestItem[] } | null>(STORAGE_KEY_ACHIEVEMENTS, null),
 				loadJSON<ExamTracker>(STORAGE_KEY_EXAMS, DEFAULT_EXAM_TRACKER),
 				loadJSON<FlashcardDeckItem[]>(STORAGE_KEY_DECKS, DEFAULT_DECKS),
@@ -672,7 +670,6 @@ export function AppProvider({ children }: { children: ReactNode }) {
 			setNotificationScheduleState(savedNotif)
 			setPermissionsState(savedPerms)
 			if (!savedTutorial) setTutorialOverlayVisible(false)
-			setLastSyncTime(savedSync)
 			if (savedAchieve) {
 				setXp(savedAchieve.xp)
 				if (savedAchieve.badges) setBadges(savedAchieve.badges)
@@ -815,7 +812,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
 				dueDate: options?.dueDate || studyDateKey(new Date()),
 				scheduledTime: options?.scheduledTime || '09:00 AM',
 				subtasks: initialSubtasks,
-				subject: options?.subject || 'General Study'
+				subject: options?.subject || 'General Study',
+				reviewDeckId: options?.reviewDeckId
 			},
 			...prev
 		])
@@ -881,7 +879,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
 					dueDate: options?.dueDate !== undefined ? options.dueDate : task.dueDate,
 					scheduledTime: options?.scheduledTime !== undefined ? options.scheduledTime : task.scheduledTime,
 					subtasks: options?.subtasks !== undefined ? options.subtasks : task.subtasks,
-					subject: options?.subject !== undefined ? options.subject : task.subject
+					subject: options?.subject !== undefined ? options.subject : task.subject,
+					reviewDeckId: options?.reviewDeckId ?? task.reviewDeckId
 				}
 			})
 		)
@@ -1005,21 +1004,6 @@ export function AppProvider({ children }: { children: ReactNode }) {
 		setUserProfileState((prev) => ({ ...prev, ...patch }))
 	}
 
-	const deleteAccount = async () => {
-		const session = await readTaraSession()
-		if (session) await deleteTaraHistory(session.user.id)
-		await logout()
-		setUserProfileState({
-			name: 'Guest User',
-			email: '',
-			isGuest: true,
-			examType: 'General Study',
-			goals: '',
-			wakeTime: '07:00 AM',
-			avatar: ''
-		})
-	}
-
 	// ─── Global Shield Rule ──────────────────────────────────────
 	const setGlobalShieldEnabled = (enabled: boolean) => {
 		setGlobalShieldEnabledState(enabled)
@@ -1050,44 +1034,26 @@ export function AppProvider({ children }: { children: ReactNode }) {
 		saveJSON(STORAGE_KEY_TUTORIAL_SEEN, true)
 	}
 
-	// ─── Sync & Backup ───────────────────────────────────────────
-	const triggerSync = async () => {
-		setSyncStatus('syncing')
-		await new Promise((resolve) => setTimeout(resolve, 1400))
-		setLastSyncTime(Date.now())
-		setSyncStatus('synced')
-		saveJSON(STORAGE_KEY_LAST_SYNC, Date.now())
-	}
-
-	const exportData = () => {
-		const payload = {
-			version: '1.4.2',
-			exportedAt: new Date().toISOString(),
-			userProfile,
-			tasks,
-			sessionHistory,
-			blockedApps,
-			examTracker,
-			decks,
-			xp
-		}
-		return JSON.stringify(payload, null, 2)
-	}
-
-	const importData = async (jsonStr: string) => {
-		try {
-			const data = JSON.parse(jsonStr)
-			if (data.tasks) setTasks(data.tasks)
-			if (data.sessionHistory) setSessionHistory(data.sessionHistory)
-			if (data.userProfile) setUserProfileState(data.userProfile)
-			if (data.examTracker) setExamTracker(data.examTracker)
-			if (data.decks) setDecks(data.decks)
-			if (typeof data.xp === 'number') setXp(data.xp)
-			await triggerSync()
-			return true
-		} catch (err) {
-			console.warn('Import error:', err)
-			return false
+	const getStudyProgressSnapshot = (): StudyProgressSnapshot => ({ tasks, sessionHistory, blockedApps, examTracker, xp })
+	const prepareStudyProgressRestore = (snapshot: StudyProgressSnapshot) => {
+		const restoredApps = normalizeBlockedApps(snapshot.blockedApps)
+		const restoredExam = migrateSampleExam(snapshot.examTracker)
+		const entries: [string, string][] = [
+			[STORAGE_KEY_TASKS, JSON.stringify(snapshot.tasks)],
+			[STORAGE_KEY_SESSIONS, JSON.stringify(snapshot.sessionHistory)],
+			[STORAGE_KEY_APPS, JSON.stringify(restoredApps)],
+			[STORAGE_KEY_EXAMS, JSON.stringify(restoredExam)],
+			[STORAGE_KEY_ACHIEVEMENTS, JSON.stringify({ xp: snapshot.xp, badges, quests })],
+		]
+		return {
+			entries,
+			apply: () => {
+				setActiveTaskId(null)
+				setTasks(snapshot.tasks)
+				setRevisionActivity({ sessionHistory: snapshot.sessionHistory, blockedApps: restoredApps })
+				setExamTracker(restoredExam)
+				setXp(snapshot.xp)
+			},
 		}
 	}
 
@@ -1259,9 +1225,12 @@ export function AppProvider({ children }: { children: ReactNode }) {
 	}
 
 	const logBreathingSession = (minutes: number) => {
+		if (!Number.isFinite(minutes) || minutes <= 0) return
+		const today = studyDateKey(new Date())
 		setWellbeing((prev) => ({
 			...prev,
-			breathingMinutesToday: prev.breathingMinutesToday + minutes
+			breathingDay: today,
+			breathingMinutesToday: (prev.breathingDay === today ? prev.breathingMinutesToday : 0) + minutes
 		}))
 		addXp(minutes * 10)
 	}
@@ -1281,34 +1250,50 @@ export function AppProvider({ children }: { children: ReactNode }) {
 	}
 
 	const clearAllLocalData = async () => {
+		const resetBadges = DEFAULT_BADGES.map((badge) => ({ ...badge, unlocked: false, progress: 0 }))
+		const resetQuests = DEFAULT_QUESTS.map((quest) => ({ ...quest, completed: false, progress: 0 }))
+		const emptyApps = DEFAULT_APPS.map((app) => ({
+			...app, todayUsageMinutes: 0, focusDebtMinutes: 0, usageHistory: app.usageHistory.map(() => 0), usageDate: todayStr(),
+		}))
+		const emptyWellbeing = {
+			...DEFAULT_WELLBEING, breathingMinutesToday: 0,
+			windDownRoutine: DEFAULT_WELLBEING.windDownRoutine.map((item) => ({ ...item, done: false })),
+		}
+		await restoreLocalCollections([
+			[STORAGE_KEY_TASKS, '[]'], [STORAGE_KEY_SESSIONS, '[]'], [STORAGE_KEY_APPS, JSON.stringify(emptyApps)],
+			[STORAGE_KEY_DECKS, '[]'], [STORAGE_KEY_EXAMS, JSON.stringify(DEFAULT_EXAM_TRACKER)], [STORAGE_KEY_PARTNERS, '[]'],
+			[STORAGE_KEY_WELLBEING, JSON.stringify(emptyWellbeing)],
+			[STORAGE_KEY_ANALYTICS, '[]'],
+			[STORAGE_KEY_ACHIEVEMENTS, JSON.stringify({ xp: 0, badges: resetBadges, quests: resetQuests })],
+		])
+		await deleteAllLocalTaraHistory()
 		await logout()
+		setUserProfileState({ name: 'Guest User', email: '', isGuest: true, examType: 'General Study', goals: '', wakeTime: '07:00 AM', avatar: '' })
+		setPersonaState('Mom')
+		setTasks([])
+		setRevisionActivity({ blockedApps: emptyApps, sessionHistory: [] })
 		setDecks([])
 		setExamTracker(DEFAULT_EXAM_TRACKER)
 		setPartners([])
+		setWellbeing(emptyWellbeing)
+		setBadges(resetBadges)
+		setQuests(resetQuests)
 		setXp(0)
 	}
 
 	// ─── Logout ───────────────────────────────────────────────────
 	const logout = async () => {
+		await clearTaraSession()
+		setUserProfileState((current) => ({ ...current, name: 'Guest User', email: '', isGuest: true, avatar: '' }))
 		setActiveTaskId(null)
-		setPersonaState('Mom')
-		setTasks([])
 		setNuclearMode(false)
-		setBlockedApps(DEFAULT_APPS.map((app) => ({ ...app, usageDate: todayStr() })))
-		setSessionHistory([])
 		setTimer({ isRunning: false, startedAt: null, elapsed: 0, totalMs: 0 })
-		await Promise.all([
-			deleteItemAsync(STORAGE_KEY_TASKS),
-			deleteItemAsync(STORAGE_KEY_PERSONA),
-			deleteItemAsync(STORAGE_KEY_SESSIONS),
-			deleteItemAsync(STORAGE_KEY_APPS),
-			clearTaraSession()
-		])
 	}
 
 	return (
 		<AppContext.Provider
 			value={{
+				isAppLoaded: loaded,
 				persona,
 				setPersona,
 				tasks,
@@ -1337,7 +1322,6 @@ export function AppProvider({ children }: { children: ReactNode }) {
 				logout,
 				userProfile,
 				updateUserProfile,
-				deleteAccount,
 				globalShieldEnabled,
 				setGlobalShieldEnabled,
 				themeMode,
@@ -1349,11 +1333,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
 				tutorialOverlayVisible,
 				showTutorial,
 				dismissTutorial,
-				lastSyncTime,
-				syncStatus,
-				triggerSync,
-				exportData,
-				importData,
+				getStudyProgressSnapshot,
+				prepareStudyProgressRestore,
 				xp,
 				level,
 				badges,

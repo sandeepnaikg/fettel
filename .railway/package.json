@@ -1,0 +1,8 @@
+{
+  "name": "sagemode-preview-infrastructure",
+  "private": true,
+  "type": "module",
+  "devDependencies": {
+    "railway": "3.20.1"
+  }
+}

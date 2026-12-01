@@ -1,4 +1,5 @@
 import type { PropsWithChildren, ReactElement } from 'react'
+import type { ViewStyle } from 'react-native'
 import Animated, { interpolate, useAnimatedRef, useAnimatedStyle, useScrollOffset } from 'react-native-reanimated'
 
 import { ThemedView } from '@/components/themed-view'
@@ -18,7 +19,7 @@ export default function ParallaxScrollView({ children, headerImage, headerBackgr
 	const colorScheme = useColorScheme() ?? 'light'
 	const scrollRef = useAnimatedRef<Animated.ScrollView>()
 	const scrollOffset = useScrollOffset(scrollRef)
-	const headerAnimatedStyle = useAnimatedStyle(() => {
+	const headerAnimatedStyle = useAnimatedStyle<Pick<ViewStyle, 'transform'>>(() => {
 		return {
 			transform: [
 				{

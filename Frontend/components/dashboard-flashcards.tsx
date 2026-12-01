@@ -7,10 +7,14 @@ import { useReducedMotion } from 'react-native-reanimated'
 import { StudyAvatar, studyAvatarFor, studyAvatarVoice } from '@/components/study-avatar'
 import { useFlashcardSpeech } from '@/hooks/use-flashcard-speech'
 import { workspaceColors as colors, workspaceHeading } from '@/constants/workspace-theme'
+import { useAppContext } from '@/context/AppContext'
 import { useMarketContext, type Flashcard } from '@/context/MarketContext'
+import { logEvent } from '@/lib/analytics'
 import { reviewGrades, type ReviewGrade } from '@/lib/spaced-review'
+import { reviewRecommendation, reviewTopic, type ReviewedCard } from '@/lib/review-recap'
+import { studyEvidenceLabel } from '@/lib/study-card-drafts'
 
-type PreviewCard = Pick<Flashcard, 'id' | 'front' | 'back' | 'trackId' | 'sourceTitle' | 'subject'>
+type PreviewCard = Pick<Flashcard, 'id' | 'front' | 'back' | 'trackId' | 'sourceTitle' | 'subject' | 'evidence' | 'origin'>
 
 const sampleCards: PreviewCard[] = [
 	{
@@ -52,12 +56,20 @@ const sampleCards: PreviewCard[] = [
 
 const spacing = 10
 const previewLimit = 6
+const noReviewTopics: readonly string[] = []
 
-export function DashboardFlashcards({ fullScreen = false }: { fullScreen?: boolean }) {
-	const { flashcards, dueFlashcards, studyNotes, reviewFlashcard } = useMarketContext()
+export function DashboardFlashcards({ fullScreen = false, deckId, browse = false, reviewTopics = noReviewTopics }: {
+	fullScreen?: boolean
+	deckId?: string
+	browse?: boolean
+	reviewTopics?: readonly string[]
+}) {
+	const { flashcards, flashcardDecks, dueFlashcards, studyNotes, reviewFlashcard, isLibraryLoaded } = useMarketContext()
+	const { addXp } = useAppContext()
 	const [selected, setSelected] = useState(0)
 	const [revealedId, setRevealedId] = useState<string | null>(null)
 	const [measuredWidth, setMeasuredWidth] = useState(0)
+	const [reviewedCards, setReviewedCards] = useState<ReviewedCard[]>([])
 	const { width } = useWindowDimensions()
 	const list = useRef<ComponentRef<typeof FlatList<PreviewCard>>>(null)
 	const lastReviewed = useRef<string | null>(null)
@@ -65,19 +77,26 @@ export function DashboardFlashcards({ fullScreen = false }: { fullScreen?: boole
 	const pathname = usePathname()
 	const active = fullScreen ? pathname === '/flashcards' : pathname === '/dashboard'
 	const { speaking, speak, stop, error } = useFlashcardSpeech(active)
-	const [autoPlay, setAutoPlay] = useState(!reduceMotion)
+	const [autoPlay, setAutoPlay] = useState(!fullScreen && !reduceMotion)
 
-	const samples = flashcards.length === 0
-	const hasDue = dueFlashcards.length > 0
-	const cards = samples ? sampleCards : (hasDue ? dueFlashcards : flashcards).slice(0, previewLimit)
-	const activeIndex = Math.min(selected, cards.length - 1)
+	const deck = flashcardDecks.find(({ id }) => id === deckId)
+	const inDeck = deckId ? flashcards.filter((card) => card.deckId === deckId) : flashcards
+	const dueInDeck = deckId ? dueFlashcards.filter((card) => card.deckId === deckId) : dueFlashcards
+	const savedCards = inDeck.filter((card) => !card.example)
+	const reviewMode = fullScreen && !browse
+	const samples = !fullScreen && savedCards.length === 0
+	const cards = fullScreen ? (browse ? inDeck : dueInDeck)
+		: samples ? sampleCards : (dueInDeck.length ? dueInDeck : savedCards).slice(0, previewLimit)
+	const activeIndex = Math.min(selected, Math.max(0, cards.length - 1))
 	const activeCard = cards[activeIndex]
-	const activeSource = studyNotes.find((note) => note.id === activeCard.sourceTitle)?.title ?? activeCard.sourceTitle ?? ''
-	const activeAvatar = studyAvatarFor(activeCard.front, activeCard.subject || activeSource, activeCard.trackId)
+	const activeSource = studyNotes.find((note) => note.id === activeCard?.sourceTitle)?.title ?? ''
+	const activeAvatar = studyAvatarFor(activeCard?.front ?? '', activeCard?.subject || activeSource, activeCard?.trackId)
 	const frameWidth = measuredWidth || Math.min(680, Math.max(272, width - 40))
 	const cardWidth = frameWidth - 16
 	const stride = cardWidth + spacing
-	const caption = samples ? 'Sample cards' : hasDue ? `${dueFlashcards.length} due · about ${Math.max(1, Math.round(dueFlashcards.length / 3))} min` : 'All caught up'
+	const caption = !isLibraryLoaded ? 'Loading cards…' : browse ? `${inDeck.length} cards` : samples ? 'Sample cards'
+		: dueInDeck.length ? `${dueInDeck.length} due · about ${Math.max(1, Math.round(dueInDeck.length / 3))} min`
+			: inDeck.length ? 'All caught up' : 'No cards yet'
 
 	const showCard = useCallback((index: number, animated: boolean) => {
 		stop()
@@ -87,12 +106,12 @@ export function DashboardFlashcards({ fullScreen = false }: { fullScreen?: boole
 	}, [stop, stride])
 
 	useEffect(() => {
-		if (!active || !autoPlay || speaking || revealedId || cards.length < 2) return
+		if (fullScreen || !active || !autoPlay || speaking || revealedId || cards.length < 2) return
 		const timer = setTimeout(() => {
 			showCard((activeIndex + 1) % cards.length, !reduceMotion && activeIndex < cards.length - 1)
 		}, 5_000)
 		return () => clearTimeout(timer)
-	}, [active, activeIndex, autoPlay, cards.length, reduceMotion, revealedId, showCard, speaking])
+	}, [active, activeIndex, autoPlay, cards.length, fullScreen, reduceMotion, revealedId, showCard, speaking])
 
 	const moveManually = (direction: -1 | 1) => {
 		setAutoPlay(false)
@@ -100,11 +119,22 @@ export function DashboardFlashcards({ fullScreen = false }: { fullScreen?: boole
 	}
 
 	const reviewActiveCard = (grade: ReviewGrade) => {
-		if (!hasDue || revealedId !== activeCard.id || lastReviewed.current === activeCard.id) return
+		const current = dueInDeck[activeIndex]
+		if (!reviewMode || !current || revealedId !== current.id) return
+		const reviewKey = `${current.id}:${current.dueAt}`
+		if (lastReviewed.current === reviewKey) return
 
-		lastReviewed.current = activeCard.id
-		reviewFlashcard(activeCard.id, grade)
-		const remaining = Math.min(previewLimit, dueFlashcards.length - 1)
+		lastReviewed.current = reviewKey
+		reviewFlashcard(current.id, grade)
+		void logEvent('flashcard_reviewed')
+		addXp(grade === 'again' ? 5 : 15)
+		const sourceTitle = studyNotes.find((note) => note.id === current.sourceTitle)?.title
+		const currentDeck = flashcardDecks.find(({ id }) => id === current.deckId)
+		const topic = reviewTopic(current.front, [sourceTitle, currentDeck?.title, current.subject, currentDeck?.subject], reviewTopics)
+		setReviewedCards((reviewed) => [...reviewed.filter(({ id }) => id !== current.id), {
+			id: current.id, grade, prompt: current.front, topic,
+		}])
+		const remaining = dueInDeck.length - 1
 		showCard(Math.min(activeIndex, Math.max(0, remaining - 1)), false)
 	}
 
@@ -112,21 +142,33 @@ export function DashboardFlashcards({ fullScreen = false }: { fullScreen?: boole
 		<View style={styles.section} onLayout={({ nativeEvent }) => setMeasuredWidth(nativeEvent.layout.width)}>
 			<View style={styles.header}>
 				<View style={styles.headerCopy}>
-					<Text accessibilityRole="header" style={styles.title}>{fullScreen ? 'Review cards' : 'Flashcards'}</Text>
+					<Text accessibilityRole="header" style={styles.title}>{deck?.title ?? (fullScreen ? 'Review cards' : 'Flashcards')}</Text>
 					<Text style={styles.caption}>{caption}</Text>
 				</View>
 				{!fullScreen && (
 					<Pressable
 						accessibilityRole="button"
-						accessibilityLabel={samples ? 'Create flashcards' : 'Open flashcard deck'}
-						onPress={() => router.push({ pathname: '/flashcards', params: { section: samples ? 'create' : 'review' } })}
+						accessibilityLabel={samples ? 'Create flashcards' : dueInDeck.length ? 'Review due cards' : 'Open flashcard decks'}
+						onPress={() => {
+							if (!samples && !dueInDeck.length) router.push('/flashcard-decks')
+							else router.push({ pathname: '/flashcards', params: { section: samples ? 'create' : 'review' } })
+						}}
 						style={styles.textButton}
 					>
-						<Text style={styles.textButtonLabel}>{samples ? 'Create cards' : 'Open deck'}</Text>
+						<Text style={styles.textButtonLabel}>{samples ? 'Create cards' : dueInDeck.length ? 'Review due' : 'Open decks'}</Text>
 						<Ionicons name="chevron-forward" size={14} color={colors.primary} />
 					</Pressable>
 				)}
 			</View>
+			{reviewMode && !activeCard && reviewedCards.length > 0 ? (
+				<ReviewRecap reviews={reviewedCards} />
+			) : !activeCard ? (
+				<View style={styles.empty}>
+					<Text style={styles.caption}>{!isLibraryLoaded ? 'Getting your library ready.' : browse || !inDeck.length
+						? 'Add a card or import study notes to get started.'
+						: 'There are no cards due right now. Your next reviews will appear here.'}</Text>
+				</View>
+			) : <>
 			<FlatList
 				ref={list}
 				horizontal
@@ -154,12 +196,16 @@ export function DashboardFlashcards({ fullScreen = false }: { fullScreen?: boole
 				renderItem={({ item, index }) => {
 					const selectedCard = index === activeIndex
 					const revealed = revealedId === item.id
-					const source = studyNotes.find((note) => note.id === item.sourceTitle)?.title ?? item.sourceTitle ?? ''
+					const source = studyNotes.find((note) => note.id === item.sourceTitle)?.title ?? ''
 					const text = revealed ? item.back : item.front
+					const evidence = revealed ? item.evidence : undefined
+					const practiceLabel = revealed && item.origin === 'ai-topic' ? 'AI-generated practice' : undefined
 					return (
 						<Pressable
 							accessibilityRole="button"
-							accessibilityLabel={revealed ? `Answer. ${text}` : `Question. ${text}`}
+							accessibilityLabel={revealed
+								? `Answer. ${text}${evidence ? `. ${studyEvidenceLabel(evidence)}. ${evidence.excerpt}` : practiceLabel ? `. ${practiceLabel}` : ''}`
+								: `Question. ${text}`}
 							accessibilityHint={revealed ? 'Shows the question' : 'Reveals the answer'}
 							aria-hidden={!selectedCard}
 							accessibilityElementsHidden={!selectedCard}
@@ -178,6 +224,13 @@ export function DashboardFlashcards({ fullScreen = false }: { fullScreen?: boole
 							<View style={styles.cardCopy}>
 								<Text style={styles.cardLabel}>{revealed ? 'Answer' : 'Question'}</Text>
 								<Text style={styles.cardText}>{text}</Text>
+								{evidence && fullScreen && (
+									<View style={styles.evidence}>
+										<Text style={styles.cardLabel}>{studyEvidenceLabel(evidence)}</Text>
+										<Text style={styles.caption}>{evidence.excerpt}</Text>
+									</View>
+								)}
+								{practiceLabel && fullScreen && <Text style={styles.caption}>{practiceLabel}</Text>}
 								<Text style={styles.cardHint}>{revealed ? 'Show question' : 'Tap to reveal'}</Text>
 							</View>
 							<StudyAvatar
@@ -213,14 +266,14 @@ export function DashboardFlashcards({ fullScreen = false }: { fullScreen?: boole
 						>
 							<Ionicons name="chevron-forward" size={17} color={colors.primary} />
 						</Pressable>
-						<Pressable
+						{!fullScreen && <Pressable
 							accessibilityRole="button"
 							accessibilityLabel={autoPlay ? 'Pause carousel' : 'Play carousel'}
 							onPress={() => setAutoPlay((playing) => !playing)}
 							style={styles.arrowButton}
 						>
 							<Ionicons name={autoPlay ? 'pause' : 'play'} size={15} color={colors.primary} />
-						</Pressable>
+						</Pressable>}
 					</View>
 				)}
 				<Pressable
@@ -235,7 +288,7 @@ export function DashboardFlashcards({ fullScreen = false }: { fullScreen?: boole
 			</View>
 			{error ? <Text accessibilityRole="alert" style={styles.voiceError}>{error}</Text> : null}
 
-			{hasDue && revealedId === activeCard.id && (
+			{reviewMode && revealedId === activeCard.id && (
 				<View style={styles.reviewActions}>
 					{reviewGrades.map((grade) => (
 						<Pressable key={grade} accessibilityRole="button" onPress={() => reviewActiveCard(grade)}
@@ -246,6 +299,42 @@ export function DashboardFlashcards({ fullScreen = false }: { fullScreen?: boole
 						</Pressable>
 					))}
 				</View>
+			)}
+			</>}
+		</View>
+	)
+}
+
+function ReviewRecap({ reviews }: { reviews: readonly ReviewedCard[] }) {
+	const recommendation = reviewRecommendation(reviews)
+	const subject = recommendation?.topic ?? 'Tricky flashcards'
+	const count = recommendation ? recommendation.again + recommendation.hard : 0
+
+	return (
+		<View style={styles.recap}>
+			<Text accessibilityRole="header" accessibilityLiveRegion="polite" style={styles.recapTitle}>What should I revise next?</Text>
+			{recommendation ? (
+				<>
+					<Text style={styles.recapTopic}>{subject}</Text>
+					<Text style={styles.recapBody}>You marked {count} {count === 1 ? 'card' : 'cards'} {recommendation.topic ? 'on this topic ' : ''}as Again or Hard.</Text>
+					<Text style={styles.recapBody}>Try answering this from memory.</Text>
+					<Text style={styles.recapPrompt}>{recommendation.prompt}</Text>
+					<Pressable accessibilityRole="button" style={styles.recapAction} onPress={() => router.push({
+						pathname: '/pomodoro',
+						params: { start: String(Date.now()), minutes: '10', subject },
+					})}>
+						<Ionicons name="timer-outline" size={17} color={colors.onAction} accessible={false} />
+						<Text style={styles.correctButtonText}>Start 10-minute practice</Text>
+					</Pressable>
+				</>
+			) : (
+				<>
+					<Text style={styles.recapBody}>You rated {reviews.length === 1 ? 'one card' : `all ${reviews.length} cards`} Good or Easy. Pick a different topic if you want to keep going.</Text>
+					<Pressable accessibilityRole="button" style={styles.recapAction} onPress={() => router.push('/flashcard-decks')}>
+						<Ionicons name="layers-outline" size={17} color={colors.onAction} accessible={false} />
+						<Text style={styles.correctButtonText}>Browse another deck</Text>
+					</Pressable>
+				</>
 			)}
 		</View>
 	)
@@ -261,6 +350,14 @@ const styles = StyleSheet.create({
 	headerCopy: { flex: 1 },
 	title: { ...workspaceHeading, fontSize: 26, lineHeight: 32 },
 	caption: { color: colors.inkSoft, fontSize: 12, lineHeight: 17 },
+	empty: { padding: 14, borderWidth: 1, borderRadius: 20, borderColor: colors.border, backgroundColor: colors.surface },
+	recap: { padding: 16, gap: 8, borderWidth: 1, borderRadius: 20, borderColor: colors.border, backgroundColor: colors.surface },
+	recapTitle: { ...workspaceHeading, fontSize: 23, lineHeight: 29 },
+	recapTopic: { color: colors.primary, fontSize: 16, fontWeight: '800' },
+	recapBody: { color: colors.inkSoft, fontSize: 13, lineHeight: 19 },
+	recapPrompt: { color: colors.ink, fontSize: 14, lineHeight: 20, fontWeight: '600' },
+	recapAction: { minHeight: 46, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 7, borderRadius: 999, backgroundColor: colors.action, paddingHorizontal: 10, marginTop: 4 },
+	evidence: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border, marginTop: 10, paddingTop: 8 },
 	textButton: { minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: 4 },
 	textButtonLabel: { color: colors.primary, fontSize: 13, fontWeight: '700' },
 	list: { flexGrow: 0 },

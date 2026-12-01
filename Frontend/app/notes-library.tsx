@@ -5,7 +5,6 @@ import { router } from 'expo-router'
 import { Ionicons } from '@expo/vector-icons'
 import { workspaceColors as colors, workspaceHeading, workspaceShadows as shadows } from '@/constants/workspace-theme'
 import { useMarketContext } from '@/context/MarketContext'
-import { useAppContext } from '@/context/AppContext'
 import { WorkspaceBackdrop } from '@/components/workspace-appearance'
 import { HeaderNavButton } from '@/components/header-nav-button'
 import { EmptyState } from '@/components/empty-state'
@@ -13,8 +12,7 @@ import { EmptyState } from '@/components/empty-state'
 const SUBJECT_TAGS = ['All', 'Polity', 'History', 'Economics', 'Science', 'Ethics', 'General']
 
 export default function NotesLibraryScreen() {
-	const { studyNotes, addStudyNote, deleteStudyNote, createFlashcardsFromText, flashcards } = useMarketContext()
-	const { addCardToDeck, decks } = useAppContext()
+	const { studyNotes, addStudyNote, deleteStudyNote, createFlashcardsFromText, flashcards, isLibraryLoaded } = useMarketContext()
 
 	const [searchQuery, setSearchQuery] = useState('')
 	const [selectedTag, setSelectedTag] = useState('All')
@@ -47,11 +45,9 @@ export default function NotesLibraryScreen() {
 		const title = newTitle.trim() || 'Study Capture'
 		const note = addStudyNote(title, newContent.trim())
 		if (makeCards && note) {
-			createFlashcardsFromText(newContent.trim(), undefined, note.id)
-			if (decks.length > 0) {
-				addCardToDeck(decks[0].id, title, newContent.trim().slice(0, 160))
-			}
-			Alert.alert('Cards Created', 'Note saved and flashcards added to your revision deck!')
+			const cards = createFlashcardsFromText(newContent.trim(), undefined, note.id)
+			Alert.alert(cards.length ? 'Cards created' : 'Note saved',
+				cards.length ? 'Your cards are in your revision library.' : 'Add more detail to this note to make cards.')
 		}
 		setNewTitle('')
 		setNewContent('')
@@ -59,12 +55,13 @@ export default function NotesLibraryScreen() {
 	}
 
 	const handleGenerateCardsFromNote = (note: { id: string; title: string; content: string }) => {
-		createFlashcardsFromText(note.content, undefined, note.id)
-		if (decks.length > 0) {
-			addCardToDeck(decks[0].id, note.title, note.content.slice(0, 160))
+		const cards = createFlashcardsFromText(note.content, undefined, note.id)
+		if (!cards.length) {
+			Alert.alert('Cards unavailable', 'Add more detail to the note and try again.')
+			return
 		}
 		Alert.alert('Flashcards Generated', `Revision cards created from "${note.title}".`, [
-			{ text: 'Review Now', onPress: () => router.push('/flashcards') },
+			{ text: 'Review due', onPress: () => router.push({ pathname: '/flashcards', params: { section: 'review', deckId: cards[0].deckId } }) },
 			{ text: 'OK' }
 		])
 	}
@@ -92,7 +89,8 @@ export default function NotesLibraryScreen() {
 					<Text style={styles.headerTitle}>Notes & Knowledge Library</Text>
 					<Text style={styles.headerSubtitle}>{studyNotes.length} captures preserved</Text>
 				</View>
-				<Pressable style={styles.addBtn} onPress={() => setIsCreatingNote(true)}>
+				<Pressable accessibilityRole="button" accessibilityLabel="Add a note" disabled={!isLibraryLoaded}
+					style={styles.addBtn} onPress={() => setIsCreatingNote(true)}>
 					<Ionicons name="add" size={22} color={colors.ink} />
 				</Pressable>
 			</View>

@@ -36,7 +36,7 @@ const FAQS: FaqItem[] = [
 		id: 'f4',
 		question: 'Can I sync my schedule across tablet and phone?',
 		answer:
-			'Yes! Open Settings > Backup & Sync Status to enable cloud checkpoints, or use the Export JSON feature to transfer your study deck anywhere.'
+			'Use Settings → Local backup to export a JSON file. Transfer the file privately and choose it under Restore a backup on the other device.'
 	}
 ]
 
